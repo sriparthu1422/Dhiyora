@@ -1,0 +1,11 @@
+packages:
+  - apps/*
+  - packages/*
+
+# pnpm blocks dependency build scripts unless they are listed here.
+allowBuilds:
+  '@prisma/engines': true
+  prisma: true
+  '@nestjs/core': false
+  sharp: false
+  unrs-resolver: false

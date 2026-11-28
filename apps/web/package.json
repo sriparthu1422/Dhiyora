@@ -1,0 +1,36 @@
+{
+  "name": "@dhiyora/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Dhiyora web application — Next.js (Teacher, Student and Admin experiences)",
+  "scripts": {
+    "dev": "next dev --port 3000",
+    "build": "next build",
+    "start": "next start --port 3000",
+    "lint": "eslint .",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e:web": "playwright test"
+  },
+  "dependencies": {
+    "@dhiyora/types": "workspace:*",
+    "@dhiyora/validation": "workspace:*",
+    "@tanstack/react-query": "^5.108.4",
+    "next": "16.4.6",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@dhiyora/config": "workspace:*",
+    "@playwright/test": "^1.65.1",
+    "@tailwindcss/turbopack": "^4.3.3",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9.39.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.2"
+  }
+}

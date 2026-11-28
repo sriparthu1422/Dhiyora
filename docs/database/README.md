@@ -1,0 +1,102 @@
+# Database
+
+- PostgreSQL 18 (Docker, see `docker-compose.yml`), accessed through Prisma 7 with the `pg` driver adapter.
+- Schema: [`prisma/schema.prisma`](../../prisma/schema.prisma). Migrations: [`prisma/migrations/`](../../prisma/migrations/).
+- Prisma CLI configuration: [`apps/api/prisma.config.ts`](../../apps/api/prisma.config.ts) (reads the root `.env`).
+- Generated client: `apps/api/src/generated/prisma/` (not committed; created by `pnpm install` / `pnpm db:generate`).
+- Tenant isolation design: [ADR 0004](../decisions/0004-database-tenant-isolation.md).
+
+## Databases
+
+| Database       | Used by                                                                                  |
+| -------------- | ---------------------------------------------------------------------------------------- |
+| `dhiyora`      | Local development (`DATABASE_URL`)                                                       |
+| `dhiyora_test` | Automated integration tests (`TEST_DATABASE_URL`), created by `docker/postgres/init.sql` |
+
+The integration test run applies all migrations to `dhiyora_test` automatically and empties the tables
+before each test.
+
+## Commands
+
+| Command                  | Purpose                                                             |
+| ------------------------ | ------------------------------------------------------------------- |
+| `pnpm db:migrate`        | Create and apply a migration after editing the schema (development) |
+| `pnpm db:migrate:deploy` | Apply pending migrations (CI / deployment)                          |
+| `pnpm db:seed`           | Synchronise roles and permissions; create the first platform admin  |
+| `pnpm db:generate`       | Regenerate the Prisma client                                        |
+
+`pnpm db:seed` is idempotent. Set `SEED_ADMIN_EMAIL` in `.env` to create the first platform administrator;
+they sign in with Google using that email (Sprint 3).
+
+## Entities (Layer 1)
+
+| Area                | Entities                                                                   |
+| ------------------- | -------------------------------------------------------------------------- |
+| Identity and access | User, ExternalAccount, Session, Role, Permission, RolePermission, UserRole |
+| Schools and people  | School, TeacherProfile, StudentProfile                                     |
+| Classes             | Class, Subject, Enrollment                                                 |
+| Assessment          | Assignment, Submission, Quiz, Question, QuizAttempt, Result                |
+| Content and records | File, Attendance, Notification, AuditLog                                   |
+
+`RolePermission` and `UserRole` are the join tables for the plan's Role and Permission entities.
+
+```mermaid
+erDiagram
+  User ||--o{ ExternalAccount : "Google identity"
+  User ||--o{ Session : has
+  User ||--o{ UserRole : has
+  Role ||--o{ UserRole : grants
+  Role ||--o{ RolePermission : has
+  Permission ||--o{ RolePermission : in
+  School ||--o{ UserRole : scopes
+  User ||--o{ TeacherProfile : is
+  User ||--o{ StudentProfile : is
+  School ||--o{ TeacherProfile : employs
+  School ||--o{ StudentProfile : enrolls
+  School ||--o{ Class : owns
+  TeacherProfile ||--o{ Class : teaches
+  Class ||--o{ Subject : has
+  Class ||--o{ Enrollment : has
+  StudentProfile ||--o{ Enrollment : has
+  Class ||--o{ Assignment : has
+  Assignment ||--o{ Submission : receives
+  StudentProfile ||--o{ Submission : makes
+  Class ||--o{ Quiz : has
+  Quiz ||--o{ Question : contains
+  Quiz ||--o{ QuizAttempt : receives
+  StudentProfile ||--o{ QuizAttempt : makes
+  Submission ||--o| Result : produces
+  QuizAttempt ||--o| Result : produces
+  Class ||--o{ Attendance : records
+  StudentProfile ||--o{ Attendance : has
+  Class ||--o{ File : "study materials"
+  User ||--o{ Notification : receives
+  User ||--o{ AuditLog : performs
+```
+
+## Key rules enforced by the database
+
+| Rule                                                                | Mechanism                                                                |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| A Google account links to only one user                             | Unique `(provider, providerSubject)`                                     |
+| Unique user email, session token hash, class code, file storage key | Unique indexes                                                           |
+| A platform-wide role is assigned once per user                      | Partial unique index on `UserRole` where `schoolId` is null              |
+| One enrollment per student per class (no duplicates)                | Unique `(classId, studentId)`                                            |
+| One submission per student per assignment                           | Unique `(assignmentId, studentId)`                                       |
+| Quiz attempts numbered uniquely per student                         | Unique `(quizId, studentId, attemptNumber)`                              |
+| One attendance record per student, class and date                   | Unique `(classId, studentId, date)`                                      |
+| Records cannot link across schools                                  | Composite foreign keys including `schoolId` (ADR 0004)                   |
+| Graded work and history cannot be deleted by accident               | `ON DELETE RESTRICT` on classes, assignments, quizzes, attempts, results |
+| Sessions and Google links go with their user                        | `ON DELETE CASCADE`                                                      |
+| Draft quiz questions go with their quiz                             | `ON DELETE CASCADE` (blocked once attempts exist)                        |
+| Audit history survives deletion of its actor                        | `ON DELETE SET NULL` on `AuditLog.actorId`                               |
+
+Marks use `DECIMAL(7,2)` so fractional marks are stored exactly. Correct quiz answers are stored in
+`Question.correctAnswer` and must never be sent to students (enforced by the API in Sprint 9).
+
+## Roles and permissions
+
+Defined in [`apps/api/src/database/permission-catalogue.ts`](../../apps/api/src/database/permission-catalogue.ts)
+and synchronised by the seed: **ADMIN** (11 permissions), **TEACHER** (13), **STUDENT** (8).
+A role assignment with a `schoolId` applies to that school only; the platform administrator's
+ADMIN role has no `schoolId`. Enforcement in the API is added in Sprint 4.

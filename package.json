@@ -1,0 +1,31 @@
+{
+  "name": "dhiyora",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dhiyora — classroom and learning management platform",
+  "packageManager": "pnpm@12.21.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "test:e2e": "turbo run test:e2e",
+    "test:e2e:web": "pnpm --filter @dhiyora/web test:e2e:web",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:generate": "pnpm --filter @dhiyora/api db:generate",
+    "db:migrate": "pnpm --filter @dhiyora/api db:migrate",
+    "db:migrate:deploy": "pnpm --filter @dhiyora/api db:migrate:deploy",
+    "db:seed": "pnpm --filter @dhiyora/api db:seed"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.1",
+    "turbo": "^2.11.13"
+  }
+}
