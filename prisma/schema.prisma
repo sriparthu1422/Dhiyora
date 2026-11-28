@@ -1,0 +1,13 @@
+// Dhiyora database schema (PostgreSQL + Prisma).
+// Sprint 1 sets up the connection only. The Layer 1 entities are added in Sprint 2 (Phase 1.2).
+
+generator client {
+  provider               = "prisma-client"
+  output                 = "../apps/api/src/generated/prisma"
+  moduleFormat           = "esm"
+  importFileExtension    = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
