@@ -19,7 +19,10 @@
     "format:check": "prettier --check .",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
-    "db:generate": "pnpm --filter @dhiyora/api db:generate"
+    "db:generate": "pnpm --filter @dhiyora/api db:generate",
+    "db:migrate": "pnpm --filter @dhiyora/api db:migrate",
+    "db:migrate:deploy": "pnpm --filter @dhiyora/api db:migrate:deploy",
+    "db:seed": "pnpm --filter @dhiyora/api db:seed"
   },
   "devDependencies": {
     "prettier": "^3.10.1",

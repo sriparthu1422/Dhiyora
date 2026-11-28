@@ -1,13 +1,638 @@
-// Dhiyora database schema (PostgreSQL + Prisma).
-// Sprint 1 sets up the connection only. The Layer 1 entities are added in Sprint 2 (Phase 1.2).
+// Dhiyora database schema — Layer 1 (Dhiyora LMS), Phase 1.2.
+// Entities follow the approved implementation plan. See docs/database/README.md.
+//
+// Conventions
+// - Stable string IDs (cuid) on every entity.
+// - Every school-owned record stores `schoolId` (tenant ownership).
+// - Child records reference their parent through a composite foreign key that includes `schoolId`,
+//   so the database itself rejects links between records of different schools.
+// - Records with grades, submissions or history are protected with `Restrict` instead of cascading.
 
 generator client {
-  provider               = "prisma-client"
-  output                 = "../apps/api/src/generated/prisma"
-  moduleFormat           = "esm"
-  importFileExtension    = "js"
+  provider            = "prisma-client"
+  output              = "../apps/api/src/generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+  previewFeatures     = ["partialIndexes"]
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+// ─────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum AuthProvider {
+  GOOGLE
+}
+
+enum RoleName {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum SchoolStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum EnrollmentStatus {
+  PENDING
+  ACTIVE
+  REJECTED
+  REMOVED
+  EXPIRED
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum SubmissionStatus {
+  SUBMITTED
+  LATE
+  UNDER_REVIEW
+  GRADED
+  RETURNED
+}
+
+enum QuizStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  TRUE_FALSE
+  SHORT_ANSWER
+}
+
+enum QuizAttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+}
+
+enum ResultSource {
+  ASSIGNMENT
+  QUIZ
+}
+
+enum FilePurpose {
+  STUDY_MATERIAL
+  ASSIGNMENT_ATTACHMENT
+  SUBMISSION_ATTACHMENT
+}
+
+enum FileVisibility {
+  PRIVATE
+  CLASS
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  EXCUSED
+}
+
+enum NotificationType {
+  ASSIGNMENT_PUBLISHED
+  ASSIGNMENT_DUE_SOON
+  QUIZ_PUBLISHED
+  ASSIGNMENT_GRADED
+  CLASS_SCHEDULE_CHANGED
+  LIVE_CLASS_STARTING
+  RECORDING_AVAILABLE
+}
+
+// ─────────────────────────────────────────────────────────────
+// Identity and access
+// ─────────────────────────────────────────────────────────────
+
+/// Common user identity shared by teachers, students and admins.
+model User {
+  id          String     @id @default(cuid())
+  /// Stored lowercase. Matches the verified Google email.
+  email       String     @unique
+  name        String
+  avatarUrl   String?
+  status      UserStatus @default(ACTIVE)
+  suspendedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  externalAccounts ExternalAccount[]
+  sessions         Session[]
+  roles            UserRole[]
+  teacherProfiles  TeacherProfile[]
+  studentProfiles  StudentProfile[]
+  ownedFiles       File[]
+  attendanceMarked Attendance[]      @relation("AttendanceMarkedBy")
+  notifications    Notification[]
+  auditLogs        AuditLog[]
+}
+
+/// Google identity mapping. `providerSubject` is the Google subject ID (`sub`).
+model ExternalAccount {
+  id              String       @id @default(cuid())
+  userId          String
+  provider        AuthProvider
+  providerSubject String
+  /// Email reported by the provider when the account was linked.
+  email           String
+  createdAt       DateTime     @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerSubject])
+  @@index([userId])
+}
+
+/// Server-side application session. Only a hash of the session token is stored.
+model Session {
+  id         String    @id @default(cuid())
+  userId     String
+  tokenHash  String    @unique
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  ipAddress  String?
+  userAgent  String?
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Application role (ADMIN, TEACHER, STUDENT).
+model Role {
+  id          String   @id @default(cuid())
+  name        RoleName @unique
+  description String
+
+  permissions RolePermission[]
+  users       UserRole[]
+}
+
+/// Access permission, e.g. `class.create`.
+model Permission {
+  id          String @id @default(cuid())
+  key         String @unique
+  description String
+
+  roles RolePermission[]
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+/// Role assignment. `schoolId` scopes the role to one school; null means platform-wide
+/// (used only for the platform ADMIN).
+model UserRole {
+  id        String   @id @default(cuid())
+  userId    String
+  roleId    String
+  schoolId  String?
+  createdAt DateTime @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role   Role    @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, roleId, schoolId])
+  @@unique([userId, roleId], map: "UserRole_platform_role_key", where: raw("\"schoolId\" IS NULL"))
+  @@index([schoolId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Schools, people and classes
+// ─────────────────────────────────────────────────────────────
+
+/// Institution (tenant).
+model School {
+  id        String       @id @default(cuid())
+  name      String
+  /// Short unique code, e.g. `greenfield-high`.
+  code      String       @unique
+  status    SchoolStatus @default(ACTIVE)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  userRoles     UserRole[]
+  teachers      TeacherProfile[]
+  students      StudentProfile[]
+  classes       Class[]
+  subjects      Subject[]
+  enrollments   Enrollment[]
+  assignments   Assignment[]
+  submissions   Submission[]
+  quizzes       Quiz[]
+  quizAttempts  QuizAttempt[]
+  results       Result[]
+  files         File[]
+  attendance    Attendance[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+}
+
+/// Teacher details within one school.
+model TeacherProfile {
+  id        String   @id @default(cuid())
+  userId    String
+  schoolId  String
+  title     String?
+  bio       String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  classes           Class[]
+  assignments       Assignment[]
+  quizzes           Quiz[]
+  gradedSubmissions Submission[] @relation("SubmissionGradedBy")
+
+  @@unique([userId, schoolId])
+  @@unique([id, schoolId])
+  @@index([schoolId])
+}
+
+/// Student details within one school.
+model StudentProfile {
+  id            String   @id @default(cuid())
+  userId        String
+  schoolId      String
+  /// School-issued student number (optional, unique within the school).
+  studentNumber String?
+  gradeLevel    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  enrollments  Enrollment[]
+  submissions  Submission[]
+  quizAttempts QuizAttempt[]
+  results      Result[]
+  attendance   Attendance[]
+
+  @@unique([userId, schoolId])
+  @@unique([schoolId, studentNumber])
+  @@unique([id, schoolId])
+  @@index([schoolId])
+}
+
+/// Classroom information. Owned by one teacher in one school.
+model Class {
+  id                   String    @id @default(cuid())
+  schoolId             String
+  teacherId            String
+  name                 String
+  description          String?
+  /// Unique join code shared with students.
+  classCode            String    @unique
+  codeExpiresAt        DateTime?
+  joinRequiresApproval Boolean   @default(true)
+  archivedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  teacher TeacherProfile @relation(fields: [teacherId, schoolId], references: [id, schoolId], onDelete: Restrict)
+
+  subjects    Subject[]
+  enrollments Enrollment[]
+  assignments Assignment[]
+  quizzes     Quiz[]
+  results     Result[]
+  files       File[]
+  attendance  Attendance[]
+
+  @@unique([id, schoolId])
+  @@index([schoolId])
+  @@index([teacherId])
+}
+
+/// Subject taught within a class.
+model Subject {
+  id        String   @id @default(cuid())
+  schoolId  String
+  classId   String
+  name      String
+  createdAt DateTime @default(now())
+
+  school School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class  Class  @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Cascade)
+
+  assignments Assignment[]
+  quizzes     Quiz[]
+
+  @@unique([classId, name])
+  @@unique([id, schoolId])
+  @@index([schoolId])
+}
+
+/// Student–class relationship. One row per student per class (prevents duplicate enrollment).
+model Enrollment {
+  id          String           @id @default(cuid())
+  schoolId    String
+  classId     String
+  studentId   String
+  status      EnrollmentStatus @default(PENDING)
+  requestedAt DateTime         @default(now())
+  decidedAt   DateTime?
+  decidedById String?
+  expiresAt   DateTime?
+  removedAt   DateTime?
+  updatedAt   DateTime         @updatedAt
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class   Class          @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  student StudentProfile @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Restrict)
+
+  @@unique([classId, studentId])
+  @@index([schoolId])
+  @@index([studentId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Assignments
+// ─────────────────────────────────────────────────────────────
+
+model Assignment {
+  id           String           @id @default(cuid())
+  schoolId     String
+  classId      String
+  subjectId    String?
+  createdById  String
+  title        String
+  instructions String
+  dueAt        DateTime?
+  maxMarks     Decimal          @db.Decimal(7, 2)
+  status       AssignmentStatus @default(DRAFT)
+  publishedAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  school    School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class     Class          @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  subject   Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  createdBy TeacherProfile @relation(fields: [createdById, schoolId], references: [id, schoolId], onDelete: Restrict)
+
+  submissions Submission[]
+  attachments File[]
+
+  @@unique([id, schoolId])
+  @@index([schoolId])
+  @@index([classId])
+}
+
+/// A student's submission for an assignment (one per student per assignment).
+model Submission {
+  id           String           @id @default(cuid())
+  schoolId     String
+  assignmentId String
+  studentId    String
+  status       SubmissionStatus
+  textAnswer   String?
+  submittedAt  DateTime         @default(now())
+  marks        Decimal?         @db.Decimal(7, 2)
+  feedback     String?
+  gradedAt     DateTime?
+  gradedById   String?
+  returnedAt   DateTime?
+  updatedAt    DateTime         @updatedAt
+
+  school     School          @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  assignment Assignment      @relation(fields: [assignmentId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  student    StudentProfile  @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  gradedBy   TeacherProfile? @relation("SubmissionGradedBy", fields: [gradedById], references: [id], onDelete: SetNull)
+
+  attachments File[]
+  result      Result?
+
+  @@unique([assignmentId, studentId])
+  @@unique([id, schoolId])
+  @@index([schoolId])
+  @@index([studentId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Quizzes
+// ─────────────────────────────────────────────────────────────
+
+model Quiz {
+  id               String     @id @default(cuid())
+  schoolId         String
+  classId          String
+  subjectId        String?
+  createdById      String
+  title            String
+  description      String?
+  /// Time limit per attempt, enforced by the server. Null means no limit.
+  timeLimitSeconds Int?
+  opensAt          DateTime?
+  closesAt         DateTime?
+  maxAttempts      Int        @default(1)
+  status           QuizStatus @default(DRAFT)
+  publishedAt      DateTime?
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  school    School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class     Class          @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  subject   Subject?       @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  createdBy TeacherProfile @relation(fields: [createdById, schoolId], references: [id, schoolId], onDelete: Restrict)
+
+  questions Question[]
+  attempts  QuizAttempt[]
+
+  @@unique([id, schoolId])
+  @@index([schoolId])
+  @@index([classId])
+}
+
+model Question {
+  id            String       @id @default(cuid())
+  quizId        String
+  type          QuestionType
+  prompt        String
+  /// Answer choices for MULTIPLE_CHOICE, e.g. [{ "id": "a", "text": "…" }].
+  options       Json?
+  /// Correct answer. Server-side only — never sent to students.
+  correctAnswer Json?
+  marks         Decimal      @db.Decimal(7, 2)
+  position      Int
+
+  quiz Quiz @relation(fields: [quizId], references: [id], onDelete: Cascade)
+
+  @@index([quizId, position])
+}
+
+/// One attempt by a student. Timing is set and enforced by the server.
+model QuizAttempt {
+  id            String            @id @default(cuid())
+  schoolId      String
+  quizId        String
+  studentId     String
+  attemptNumber Int
+  status        QuizAttemptStatus @default(IN_PROGRESS)
+  startedAt     DateTime          @default(now())
+  /// Server-computed deadline (startedAt + time limit, capped by closesAt).
+  deadlineAt    DateTime?
+  submittedAt   DateTime?
+  /// Saved answers keyed by question ID.
+  answers       Json              @default("{}")
+  score         Decimal?          @db.Decimal(7, 2)
+  gradedAt      DateTime?
+
+  school  School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  quiz    Quiz           @relation(fields: [quizId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  student StudentProfile @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Restrict)
+
+  result Result?
+
+  @@unique([quizId, studentId, attemptNumber])
+  @@index([schoolId])
+  @@index([studentId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Results, files, attendance, notifications, audit
+// ─────────────────────────────────────────────────────────────
+
+/// Published assessment result, from a graded submission or a quiz attempt.
+model Result {
+  id            String       @id @default(cuid())
+  schoolId      String
+  classId       String
+  studentId     String
+  source        ResultSource
+  submissionId  String?      @unique
+  quizAttemptId String?      @unique
+  marks         Decimal      @db.Decimal(7, 2)
+  maxMarks      Decimal      @db.Decimal(7, 2)
+  publishedAt   DateTime?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  school      School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class       Class          @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  student     StudentProfile @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  submission  Submission?    @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  quizAttempt QuizAttempt?   @relation(fields: [quizAttemptId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId])
+  @@index([classId])
+  @@index([studentId])
+}
+
+/// Uploaded file metadata. The file itself is stored in Google Cloud Storage under `storageKey`.
+model File {
+  id           String         @id @default(cuid())
+  schoolId     String
+  ownerId      String
+  classId      String?
+  assignmentId String?
+  submissionId String?
+  purpose      FilePurpose
+  visibility   FileVisibility @default(PRIVATE)
+  storageKey   String         @unique
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  createdAt    DateTime       @default(now())
+  deletedAt    DateTime?
+
+  school     School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  class      Class?      @relation(fields: [classId], references: [id], onDelete: Restrict)
+  assignment Assignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  submission Submission? @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId])
+  @@index([classId])
+  @@index([assignmentId])
+  @@index([submissionId])
+}
+
+/// Attendance for one student in one class on one date.
+model Attendance {
+  id         String           @id @default(cuid())
+  schoolId   String
+  classId    String
+  studentId  String
+  date       DateTime         @db.Date
+  status     AttendanceStatus
+  note       String?
+  markedById String
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  school   School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class    Class          @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  student  StudentProfile @relation(fields: [studentId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  markedBy User           @relation("AttendanceMarkedBy", fields: [markedById], references: [id], onDelete: Restrict)
+
+  @@unique([classId, studentId, date])
+  @@index([schoolId])
+  @@index([studentId])
+}
+
+/// In-app notification for one user.
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  schoolId  String?
+  type      NotificationType
+  payload   Json             @default("{}")
+  readAt    DateTime?
+  createdAt DateTime         @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@index([userId, readAt])
+}
+
+/// History of important activity (sensitive administrative changes).
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  schoolId   String?
+  action     String
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  actor  User?   @relation(fields: [actorId], references: [id], onDelete: SetNull)
+  school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+
+  @@index([schoolId, createdAt])
+  @@index([actorId])
+  @@index([entityType, entityId])
 }

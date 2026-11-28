@@ -1,15 +1,5 @@
-import { existsSync } from 'node:fs';
+import { getTestDatabaseUrl } from './test-env.js';
 
-// Integration tests always run against the separate test database, never the development one.
-const rootEnv = new URL('../../../.env', import.meta.url);
-if (existsSync(rootEnv)) {
-  process.loadEnvFile(rootEnv);
-}
-
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (!testDatabaseUrl) {
-  throw new Error('TEST_DATABASE_URL must be set to run API integration tests');
-}
-
+// Runs in every test worker: point the API at the test database.
 process.env.NODE_ENV = 'test';
-process.env.DATABASE_URL = testDatabaseUrl;
+process.env.DATABASE_URL = getTestDatabaseUrl();
