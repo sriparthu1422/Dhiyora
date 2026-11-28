@@ -1,0 +1,18 @@
+@import 'tailwindcss';
+
+/*
+ * Dhiyora brand palette: Indigo, Violet, Sky Blue, Lavender, Mint (see .claude/CLAUDE.md §5).
+ * PROVISIONAL shade values for Sprint 1 only. The final shades, contrast checks, typography,
+ * and light/dark themes are defined in Sprint 5 (Phase 1.4 — UI design system) for approval.
+ */
+@theme {
+  --color-brand-indigo: #4338ca;
+  --color-brand-violet: #6d28d9;
+  --color-brand-sky: #0284c7;
+  --color-brand-lavender: #ede9fe;
+  --color-brand-mint: #a7f3d0;
+}
+
+body {
+  font-family: system-ui, sans-serif;
+}

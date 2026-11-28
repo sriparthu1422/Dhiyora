@@ -1,0 +1,33 @@
+{
+  "name": "@dhiyora/validation",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared Zod validation schemas for Dhiyora (used by web forms and API input validation)",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dhiyora/types": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@dhiyora/config": "workspace:*",
+    "eslint": "^9.39.0",
+    "typescript": "~6.0.3",
+    "vitest": "^4.1.2"
+  }
+}
