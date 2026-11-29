@@ -51,8 +51,9 @@ test.describe('Sprint 4 — onboarding, roles and profile', () => {
     await expect(invitation).toContainText('Invited by E2E Platform Admin');
 
     await invitation.getByRole('button', { name: 'Accept' }).click();
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByTestId('user-roles')).toHaveText(`Teacher — ${school.name}`);
+    // With the TEACHER role, the user now lands on the teacher dashboard.
+    await expect(page).toHaveURL(/\/teacher$/);
+    await expect(page.getByRole('heading', { name: 'Teacher dashboard' })).toBeVisible();
     await context.close();
   });
 
@@ -78,7 +79,9 @@ test.describe('Sprint 4 — onboarding, roles and profile', () => {
     await apiPost(page, `/me/invitations/${invitations.invitations[0]!.id}/accept`);
 
     await page.goto('/');
-    await page.getByRole('link', { name: 'Edit profile' }).click();
+    await expect(page).toHaveURL(/\/teacher$/);
+    await page.getByTestId('user-menu').click();
+    await page.getByRole('menuitem', { name: 'Your profile' }).click();
     await expect(page).toHaveURL(/\/profile$/);
     await page.getByLabel('Display name').fill('Asha Rao');
     await page.getByLabel('Title').fill('Head of Science');
@@ -89,18 +92,18 @@ test.describe('Sprint 4 — onboarding, roles and profile', () => {
     await page.reload();
     await expect(page.getByLabel('Display name')).toHaveValue('Asha Rao');
     await expect(page.getByLabel('Title')).toHaveValue('Head of Science');
-    await page.goto('/');
+    await page.goto('/teacher');
+    await expect(page.getByTestId('welcome')).toHaveText('Welcome back, Asha Rao.');
+    await page.getByTestId('user-menu').click();
     await expect(page.getByTestId('user-name')).toHaveText('Asha Rao');
     await context.close();
   });
 
-  test('a user with a role is sent from onboarding to the home page', async ({ page }) => {
+  test('a user with a role is sent from onboarding to their dashboard', async ({ page }) => {
     const { adminEmail } = fixtures();
     await signInAs(page, { email: adminEmail, name: 'E2E Platform Admin' });
     await page.goto('/onboarding');
-    await expect(page).toHaveURL(/\/$/);
-    await expect(page.getByTestId('user-roles')).toHaveText(
-      'Administrator — all schools (platform)',
-    );
+    await expect(page).toHaveURL(/\/admin$/);
+    await expect(page.getByRole('heading', { name: 'Administrator dashboard' })).toBeVisible();
   });
 });

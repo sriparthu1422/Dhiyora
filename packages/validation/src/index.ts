@@ -9,5 +9,7 @@ export {
 export {
   createAccessRequestSchema,
   createInvitationSchema,
+  displayNameSchema,
+  profileFormSchema,
   updateProfileSchema,
 } from './access.js';

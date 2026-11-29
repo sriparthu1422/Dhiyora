@@ -35,3 +35,16 @@ describe('access schemas', () => {
     expect(updateProfileSchema.safeParse({ name: ' ' }).success).toBe(false);
   });
 });
+
+describe('profileFormSchema', () => {
+  it('trims and validates the profile form', async () => {
+    const { profileFormSchema } = await import('./access.js');
+    const parsed = profileFormSchema.parse({
+      name: '  Asha ',
+      teacherProfiles: [{ schoolId: 's1', schoolName: 'School A', title: ' Head ', bio: '' }],
+    });
+    expect(parsed.name).toBe('Asha');
+    expect(parsed.teacherProfiles[0]?.title).toBe('Head');
+    expect(profileFormSchema.safeParse({ name: '', teacherProfiles: [] }).success).toBe(false);
+  });
+});

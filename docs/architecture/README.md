@@ -27,7 +27,7 @@ Browser ──► Next.js web (apps/web, :3000)
 | `@dhiyora/api`        | NestJS REST API; one Nest module per domain (`health`, later `auth`, `users`, `schools`, …) |
 | `@dhiyora/types`      | Shared TypeScript types and API contracts                                                   |
 | `@dhiyora/validation` | Shared Zod schemas (web forms and API input validation)                                     |
-| `@dhiyora/ui`         | Design system components (Sprint 5)                                                         |
+| `@dhiyora/ui`         | Design system — see [design-system.md](design-system.md)                                    |
 | `@dhiyora/config`     | Shared tsconfig and ESLint configuration                                                    |
 
 Shared packages are compiled to `dist/` (ESM + type declarations); Turborepo builds them before the apps.
