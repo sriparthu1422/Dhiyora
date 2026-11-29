@@ -9,3 +9,6 @@ allowBuilds:
   '@nestjs/core': false
   sharp: false
   unrs-resolver: false
+
+minimumReleaseAgeExclude:
+  - lucide-react@1.84.0

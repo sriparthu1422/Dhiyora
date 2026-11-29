@@ -31,10 +31,17 @@ const optionalText = (max: number) =>
     .optional()
     .transform((value) => (value === '' ? null : value));
 
+/** Display name rules, shared by the profile form and PATCH /api/me/profile. */
+export const displayNameSchema = z
+  .string()
+  .trim()
+  .min(1, 'Name is required')
+  .max(200, 'Use at most 200 characters');
+
 /** PATCH /api/me/profile */
 export const updateProfileSchema = z
   .object({
-    name: z.string().trim().min(1, 'Name is required').max(200).optional(),
+    name: displayNameSchema.optional(),
     teacherProfile: z
       .object({
         schoolId: z.string().min(1),
@@ -46,3 +53,16 @@ export const updateProfileSchema = z
   .refine((value) => value.name !== undefined || value.teacherProfile !== undefined, {
     message: 'Nothing to update',
   }) satisfies z.ZodType<UpdateProfileRequest, unknown>;
+
+/** The profile page form: display name plus one title/bio block per teacher profile. */
+export const profileFormSchema = z.object({
+  name: displayNameSchema,
+  teacherProfiles: z.array(
+    z.object({
+      schoolId: z.string().min(1),
+      schoolName: z.string(),
+      title: z.string().trim().max(100, 'Use at most 100 characters'),
+      bio: z.string().trim().max(1000, 'Use at most 1000 characters'),
+    }),
+  ),
+});

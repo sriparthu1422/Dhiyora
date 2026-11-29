@@ -1,6 +1,8 @@
 'use client';
 
+import { Button } from '@dhiyora/ui';
 import { useQueryClient } from '@tanstack/react-query';
+import { LogOutIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { signOut } from '@/lib/api/auth';
@@ -23,13 +25,9 @@ export function SignOutButton() {
   }
 
   return (
-    <button
-      type="button"
-      onClick={() => void handleClick()}
-      disabled={pending}
-      className="rounded-full bg-brand-indigo px-5 py-2 text-sm font-semibold text-white hover:bg-brand-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:opacity-60"
-    >
+    <Button variant="outline" onClick={() => void handleClick()} disabled={pending}>
+      <LogOutIcon aria-hidden />
       {pending ? 'Signing out…' : 'Sign out'}
-    </button>
+    </Button>
   );
 }

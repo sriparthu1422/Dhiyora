@@ -7,6 +7,8 @@ import { FIXTURES_FILE } from './global-setup';
 /** Fixtures written by global-setup (test platform admin and test school). */
 export function fixtures(): {
   adminEmail: string;
+  teacherEmail: string;
+  studentEmail: string;
   school: { id: string; code: string; name: string };
 } {
   return JSON.parse(readFileSync(FIXTURES_FILE, 'utf8')) as ReturnType<typeof fixtures>;

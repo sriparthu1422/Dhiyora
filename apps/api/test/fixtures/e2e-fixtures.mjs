@@ -2,6 +2,8 @@
 // Seeds roles/permissions and a test platform admin, ensures one test school, and writes their
 // identifiers to the given JSON file. Runs against DATABASE_URL (the TEST database).
 //
+// Also ensures one teacher and one student in that school (fixed test accounts).
+//
 // Usage: node test/fixtures/e2e-fixtures.mjs <output.json> <admin-email>
 import { writeFileSync } from 'node:fs';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -23,9 +25,38 @@ try {
     update: { status: 'ACTIVE' },
     create: { name: 'E2E School', code: 'e2e-school' },
   });
+  const teacherEmail = 'e2e-teacher@school.test';
+  const studentEmail = 'e2e-student@school.test';
+  for (const [email, name, roleName] of [
+    [teacherEmail, 'E2E Teacher', 'TEACHER'],
+    [studentEmail, 'E2E Student', 'STUDENT'],
+  ]) {
+    const user = await prisma.user.upsert({
+      where: { email },
+      update: { status: 'ACTIVE' },
+      create: { email, name },
+    });
+    const role = await prisma.role.findUniqueOrThrow({ where: { name: roleName } });
+    await prisma.userRole.createMany({
+      data: [{ userId: user.id, roleId: role.id, schoolId: school.id }],
+      skipDuplicates: true,
+    });
+    const membership = { userId_schoolId: { userId: user.id, schoolId: school.id } };
+    const profile = roleName === 'TEACHER' ? prisma.teacherProfile : prisma.studentProfile;
+    await profile.upsert({
+      where: membership,
+      update: {},
+      create: { userId: user.id, schoolId: school.id },
+    });
+  }
   writeFileSync(
     outputFile,
-    JSON.stringify({ adminEmail, school: { id: school.id, code: school.code, name: school.name } }),
+    JSON.stringify({
+      adminEmail,
+      teacherEmail,
+      studentEmail,
+      school: { id: school.id, code: school.code, name: school.name },
+    }),
   );
 } finally {
   await prisma.$disconnect();

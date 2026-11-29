@@ -1,3 +1,33 @@
-// Dhiyora design system.
-// Components (Button, Input, Card, ...) are added in Sprint 5 — Phase 1.4 UI design system.
-export {};
+// Dhiyora design system — public API.
+// shadcn/ui components (Radix) themed with the owner-approved Dhiyora palette, plus Dhiyora components.
+export * from './components/alert.js';
+export * from './components/avatar.js';
+export * from './components/badge.js';
+export * from './components/button.js';
+export * from './components/card.js';
+export * from './components/dialog.js';
+export * from './components/dropdown-menu.js';
+export * from './components/empty.js';
+export * from './components/field.js';
+export * from './components/input.js';
+export * from './components/label.js';
+export * from './components/pagination.js';
+export * from './components/select.js';
+export * from './components/separator.js';
+export * from './components/sheet.js';
+export * from './components/sidebar.js';
+export * from './components/skeleton.js';
+export * from './components/sonner.js';
+export * from './components/spinner.js';
+export * from './components/table.js';
+export * from './components/tabs.js';
+export * from './components/textarea.js';
+export * from './components/tooltip.js';
+export * from './dhiyora/modal.js';
+export * from './dhiyora/navbar.js';
+export * from './dhiyora/states.js';
+export * from './dhiyora/theme-toggle.js';
+export * from './dhiyora/wordmark.js';
+export { useIsMobile } from './hooks/use-mobile.js';
+export { cn } from './lib/utils.js';
+export { toast } from 'sonner';

@@ -19,7 +19,7 @@ apps/web             Next.js web application (Teacher, Student, Admin)
 apps/api             NestJS REST API (modular monolith)
 packages/types       Shared TypeScript types and API contracts
 packages/validation  Shared Zod schemas
-packages/ui          Dhiyora design system (Sprint 5)
+packages/ui          Dhiyora design system (shadcn/ui on Radix, Dhiyora theme)
 packages/config      Shared TypeScript and ESLint configuration
 prisma/              Prisma schema and migrations
 docs/                Architecture, database, API, testing and decision records

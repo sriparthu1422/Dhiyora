@@ -1,5 +1,6 @@
 'use client';
 
+import { Alert, AlertDescription, LoadingState } from '@dhiyora/ui';
 import Script from 'next/script';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -87,19 +88,12 @@ export function GoogleSignIn({ clientId, next }: { clientId: string; next: strin
         onReady={() => setScriptReady(true)}
       />
       <div ref={buttonRef} data-testid="google-sign-in-button" className="min-h-11" />
-      {!scriptReady && <p className="text-sm text-slate-600">Loading Google sign-in…</p>}
-      {status === 'signing-in' && (
-        <p role="status" className="text-sm text-brand-violet">
-          Signing you in…
-        </p>
-      )}
+      {!scriptReady && <LoadingState label="Loading Google sign-in…" className="p-0" />}
+      {status === 'signing-in' && <LoadingState label="Signing you in…" className="p-0" />}
       {status === 'error' && (
-        <p
-          role="alert"
-          className="rounded-lg bg-brand-lavender px-4 py-2 text-sm font-medium text-brand-indigo"
-        >
-          {message}
-        </p>
+        <Alert variant="destructive" className="text-left">
+          <AlertDescription>{message}</AlertDescription>
+        </Alert>
       )}
     </div>
   );

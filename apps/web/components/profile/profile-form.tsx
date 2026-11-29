@@ -1,161 +1,159 @@
 'use client';
 
 import type { Profile } from '@dhiyora/types';
-import { updateProfileSchema } from '@dhiyora/validation';
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  ErrorState,
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  Input,
+  LoadingState,
+  Textarea,
+  toast,
+} from '@dhiyora/ui';
+import { profileFormSchema } from '@dhiyora/validation';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
-import { type FormEvent, useState } from 'react';
+import { useForm } from 'react-hook-form';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { fetchProfile, updateProfile } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
-
-const input =
-  'w-full rounded-lg border border-slate-300 px-3 py-2 focus-visible:outline-2 focus-visible:outline-brand-sky';
-const primary =
-  'rounded-full bg-brand-indigo px-5 py-2 text-sm font-semibold text-white hover:bg-brand-violet focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky disabled:opacity-60';
 
 /** USER-01: edit the display name, and a teacher's title and bio. */
 export function ProfileForm() {
   const { signedOut } = useCurrentUser();
   const profile = useQuery({ queryKey: ['me', 'profile'], queryFn: fetchProfile });
 
-  if (signedOut || profile.isPending)
-    return <p className="text-slate-600">Loading your profile…</p>;
-  if (profile.isError) {
-    return (
-      <p role="alert" className="rounded-lg bg-brand-lavender px-4 py-3 text-brand-indigo">
-        Could not load your profile. Please try again.
-      </p>
-    );
-  }
+  if (signedOut || profile.isPending) return <LoadingState label="Loading your profile…" />;
+  if (profile.isError) return <ErrorState onRetry={() => void profile.refetch()} />;
   return <ProfileEditor profile={profile.data} />;
 }
 
 function ProfileEditor({ profile }: { profile: Profile }) {
   const queryClient = useQueryClient();
-  const [name, setName] = useState(profile.name);
-  const [teacher, setTeacher] = useState(
-    profile.teacherProfiles.map((t) => ({ ...t, title: t.title ?? '', bio: t.bio ?? '' })),
-  );
-  const [error, setError] = useState('');
+  const form = useForm({
+    resolver: zodResolver(profileFormSchema),
+    defaultValues: {
+      name: profile.name,
+      teacherProfiles: profile.teacherProfiles.map((t) => ({
+        schoolId: t.schoolId,
+        schoolName: t.schoolName,
+        title: t.title ?? '',
+        bio: t.bio ?? '',
+      })),
+    },
+  });
 
   const save = useMutation({
-    mutationFn: async () => {
-      // One request per changed teacher profile; the name goes with the first.
-      const requests = [
-        { name },
-        ...teacher.map((t) => ({
-          teacherProfile: { schoolId: t.schoolId, title: t.title, bio: t.bio },
-        })),
-      ];
-      for (const body of requests) {
-        const parsed = updateProfileSchema.safeParse(body);
-        if (!parsed.success)
-          throw new Error(parsed.error.issues[0]?.message ?? 'Check your details');
-        await updateProfile(parsed.data);
+    mutationFn: async (values: ReturnType<typeof profileFormSchema.parse>) => {
+      // The name goes in the first request; each teacher profile is updated separately.
+      await updateProfile({ name: values.name });
+      for (const t of values.teacherProfiles) {
+        await updateProfile({
+          teacherProfile: { schoolId: t.schoolId, title: t.title || null, bio: t.bio || null },
+        });
       }
     },
     onSuccess: async () => {
-      setError('');
+      toast.success('Profile saved');
       await queryClient.invalidateQueries({ queryKey: ['me', 'profile'] });
       await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     },
-    onError: (e) =>
-      setError(e instanceof ApiError || e instanceof Error ? e.message : 'Could not save'),
   });
 
-  function handleSubmit(event: FormEvent) {
-    event.preventDefault();
-    save.mutate();
-  }
+  const onSubmit = form.handleSubmit((values) => save.mutate(values));
+  const errors = form.formState.errors;
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6" noValidate>
-      <div className="space-y-1">
-        <label htmlFor="display-name" className="block text-sm font-medium text-slate-800">
-          Display name
-        </label>
-        <input
-          id="display-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          maxLength={200}
-          className={input}
-        />
-        <p className="text-sm text-slate-600">Email: {profile.email}</p>
-      </div>
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Your details</h2>
+        </CardTitle>
+        <CardDescription>Signed in as {profile.email}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={(e) => void onSubmit(e)} noValidate>
+          <FieldGroup>
+            <Field data-invalid={errors.name ? true : undefined}>
+              <FieldLabel htmlFor="display-name">Display name</FieldLabel>
+              <Input
+                id="display-name"
+                maxLength={200}
+                aria-invalid={errors.name ? true : undefined}
+                {...form.register('name')}
+              />
+              {errors.name && <FieldError>{errors.name.message}</FieldError>}
+            </Field>
 
-      {teacher.map((t, index) => (
-        <fieldset
-          key={t.schoolId}
-          className="space-y-3 rounded-xl border border-brand-lavender p-4"
-        >
-          <legend className="px-1 text-sm font-semibold text-brand-indigo">
-            Teacher profile — {t.schoolName}
-          </legend>
-          <div className="space-y-1">
-            <label
-              htmlFor={`title-${t.schoolId}`}
-              className="block text-sm font-medium text-slate-800"
-            >
-              Title
-            </label>
-            <input
-              id={`title-${t.schoolId}`}
-              value={t.title}
-              maxLength={100}
-              onChange={(e) =>
-                setTeacher((all) =>
-                  all.map((x, i) => (i === index ? { ...x, title: e.target.value } : x)),
-                )
-              }
-              className={input}
-            />
-          </div>
-          <div className="space-y-1">
-            <label
-              htmlFor={`bio-${t.schoolId}`}
-              className="block text-sm font-medium text-slate-800"
-            >
-              Bio
-            </label>
-            <textarea
-              id={`bio-${t.schoolId}`}
-              value={t.bio}
-              maxLength={1000}
-              rows={3}
-              onChange={(e) =>
-                setTeacher((all) =>
-                  all.map((x, i) => (i === index ? { ...x, bio: e.target.value } : x)),
-                )
-              }
-              className={input}
-            />
-          </div>
-        </fieldset>
-      ))}
+            {profile.teacherProfiles.map((t, index) => (
+              <FieldSet key={t.schoolId} className="rounded-xl border border-border p-4">
+                <FieldLegend>Teacher profile — {t.schoolName}</FieldLegend>
+                <Field data-invalid={errors.teacherProfiles?.[index]?.title ? true : undefined}>
+                  <FieldLabel htmlFor={`title-${t.schoolId}`}>Title</FieldLabel>
+                  <Input
+                    id={`title-${t.schoolId}`}
+                    maxLength={100}
+                    {...form.register(`teacherProfiles.${index}.title`)}
+                  />
+                  <FieldDescription>For example, “Head of Science”.</FieldDescription>
+                  {errors.teacherProfiles?.[index]?.title && (
+                    <FieldError>{errors.teacherProfiles[index]?.title?.message}</FieldError>
+                  )}
+                </Field>
+                <Field data-invalid={errors.teacherProfiles?.[index]?.bio ? true : undefined}>
+                  <FieldLabel htmlFor={`bio-${t.schoolId}`}>Bio</FieldLabel>
+                  <Textarea
+                    id={`bio-${t.schoolId}`}
+                    rows={3}
+                    maxLength={1000}
+                    {...form.register(`teacherProfiles.${index}.bio`)}
+                  />
+                  {errors.teacherProfiles?.[index]?.bio && (
+                    <FieldError>{errors.teacherProfiles[index]?.bio?.message}</FieldError>
+                  )}
+                </Field>
+              </FieldSet>
+            ))}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className={primary} disabled={save.isPending}>
-          {save.isPending ? 'Saving…' : 'Save profile'}
-        </button>
-        <Link href="/" className="text-sm font-medium text-brand-indigo underline">
-          Back
-        </Link>
-      </div>
-      {error && (
-        <p
-          role="alert"
-          className="rounded-lg bg-brand-lavender px-4 py-2 text-sm text-brand-indigo"
-        >
-          {error}
-        </p>
-      )}
-      {save.isSuccess && !error && (
-        <p role="status" className="text-sm text-brand-violet">
-          Profile saved.
-        </p>
-      )}
-    </form>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="submit" disabled={save.isPending}>
+                {save.isPending ? 'Saving…' : 'Save profile'}
+              </Button>
+              <Button variant="ghost" asChild>
+                <Link href="/">Back to dashboard</Link>
+              </Button>
+            </div>
+            {save.isError && (
+              <Alert variant="destructive">
+                <AlertDescription>
+                  {save.error instanceof ApiError
+                    ? save.error.message
+                    : 'Could not save your profile.'}
+                </AlertDescription>
+              </Alert>
+            )}
+            {save.isSuccess && (
+              <p role="status" className="text-sm text-success">
+                Profile saved.
+              </p>
+            )}
+          </FieldGroup>
+        </form>
+      </CardContent>
+    </Card>
   );
 }

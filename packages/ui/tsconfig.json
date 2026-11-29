@@ -2,7 +2,10 @@
   "extends": "@dhiyora/config/tsconfig/library.json",
   "compilerOptions": {
     "rootDir": "src",
-    "outDir": "dist"
+    "outDir": "dist",
+    "jsx": "react-jsx",
+    "lib": ["dom", "dom.iterable", "es2023"],
+    "types": ["node"]
   },
   "include": ["src"]
 }

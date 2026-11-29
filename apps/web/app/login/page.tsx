@@ -1,24 +1,42 @@
+import {
+  Alert,
+  AlertDescription,
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  LoadingState,
+  ThemeToggle,
+  Wordmark,
+} from '@dhiyora/ui';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
 import { GoogleSignIn } from '@/components/auth/google-sign-in';
-import { Wordmark } from '@/components/brand/wordmark';
 import { safeNextPath } from '@/lib/auth-routes';
 
 export const metadata = { title: 'Sign in — Dhiyora' };
 
 export default function LoginPage({ searchParams }: PageProps<'/login'>) {
   return (
-    <main className="flex flex-1 items-center justify-center px-6 py-16">
-      <div className="w-full max-w-sm space-y-8 rounded-2xl border border-brand-lavender p-8 text-center shadow-sm">
-        <header className="space-y-2">
-          <Wordmark />
-          <h1 className="text-lg font-semibold text-slate-900">Sign in to Dhiyora</h1>
-          <p className="text-sm text-slate-600">Use your school Google account.</p>
-        </header>
-        <Suspense fallback={<p className="text-sm text-slate-600">Loading…</p>}>
-          <SignInOptions searchParams={searchParams} />
-        </Suspense>
+    <main className="relative flex flex-1 items-center justify-center bg-muted px-4 py-16">
+      <div className="absolute top-4 right-4">
+        <ThemeToggle />
       </div>
+      <Card className="w-full max-w-sm text-center">
+        <CardHeader className="items-center gap-2">
+          <Wordmark size="lg" />
+          <CardTitle>
+            <h1 className="text-lg">Sign in to Dhiyora</h1>
+          </CardTitle>
+          <CardDescription>Use your school Google account.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Suspense fallback={<LoadingState />}>
+            <SignInOptions searchParams={searchParams} />
+          </Suspense>
+        </CardContent>
+      </Card>
     </main>
   );
 }
@@ -32,9 +50,11 @@ async function SignInOptions({ searchParams }: Pick<PageProps<'/login'>, 'search
 
   if (!clientId) {
     return (
-      <p role="alert" className="rounded-lg bg-brand-lavender px-4 py-3 text-sm text-brand-indigo">
-        Google sign-in is not configured. Set GOOGLE_CLIENT_ID in the server environment.
-      </p>
+      <Alert variant="destructive">
+        <AlertDescription>
+          Google sign-in is not configured. Set GOOGLE_CLIENT_ID in the server environment.
+        </AlertDescription>
+      </Alert>
     );
   }
   return <GoogleSignIn clientId={clientId} next={nextPath} />;
