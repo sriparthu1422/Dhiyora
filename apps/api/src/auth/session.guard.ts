@@ -2,6 +2,7 @@ import { SESSION_COOKIE } from '@dhiyora/types';
 import {
   type CanActivate,
   type ExecutionContext,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -47,6 +48,12 @@ export class SessionGuard implements CanActivate {
     if (!auth) {
       clearSessionCookie(http.getResponse<Response>(), this.production);
       throw new UnauthorizedException('Your session has expired. Please sign in again.');
+    }
+    if (auth.user.status === 'SUSPENDED') {
+      // A suspended account loses access immediately, even with a session that has not expired.
+      await this.sessions.revoke(auth.sessionId);
+      clearSessionCookie(http.getResponse<Response>(), this.production);
+      throw new ForbiddenException('Your account is suspended. Contact your administrator.');
     }
     req.auth = auth;
     return true;

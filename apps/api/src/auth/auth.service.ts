@@ -34,6 +34,9 @@ export class AuthService {
       throw new ForbiddenException('Your Google account email address is not verified');
     }
     const user = await this.findOrCreateUser(identity);
+    if (user.status === 'SUSPENDED') {
+      throw new ForbiddenException('Your account is suspended. Contact your administrator.');
+    }
     const { token, expiresAt } = await this.sessions.create(user.id, context);
     return { user: SessionService.toAuthUser(user), token, expiresAt };
   }

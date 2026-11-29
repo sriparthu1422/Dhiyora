@@ -46,3 +46,4 @@ Thumbs.db
 # Private local project journal and local Claude instructions (never commit)
 .dhiyora-private/
 CLAUDE.local.md
+apps/web/e2e/.fixtures.json

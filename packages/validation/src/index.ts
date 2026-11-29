@@ -6,3 +6,8 @@ export {
   meResponseSchema,
   testLoginRequestSchema,
 } from './auth.js';
+export {
+  createAccessRequestSchema,
+  createInvitationSchema,
+  updateProfileSchema,
+} from './access.js';

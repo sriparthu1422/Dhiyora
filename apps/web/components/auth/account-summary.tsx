@@ -1,42 +1,32 @@
 'use client';
 
-import type { AuthUser } from '@dhiyora/types';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
-import { fetchCurrentUser } from '@/lib/api/auth';
-import { ApiError } from '@/lib/api/client';
+import { useCurrentUser } from '@/hooks/use-current-user';
+import { fetchMyAccess, ROLE_LABEL } from '@/lib/api/access';
 import { SignOutButton } from './sign-out-button';
 
-function roleLabel(user: AuthUser): string {
-  if (user.roles.length === 0) return 'No role assigned yet';
-  return user.roles
-    .map((r) => (r.schoolId ? r.role.toLowerCase() : `platform ${r.role.toLowerCase()}`))
-    .join(', ');
-}
-
 /**
- * Signed-in placeholder shown until the role dashboards arrive (Sprint 5).
- * The API decides whether the session is valid; on 401 the user is sent to the login page.
+ * Signed-in home until the role dashboards arrive (Sprint 5). Users without any role are sent to
+ * onboarding; the API enforces every permission regardless of what is shown here.
  */
 export function AccountSummary() {
   const router = useRouter();
-  const {
-    data: user,
-    error,
-    isPending,
-  } = useQuery({
-    queryKey: ['auth', 'me'],
-    queryFn: fetchCurrentUser,
-    retry: false,
+  const { data: user, error, isPending, signedOut } = useCurrentUser();
+  const hasRoles = (user?.roles.length ?? 0) > 0;
+  const access = useQuery({
+    queryKey: ['me', 'access'],
+    queryFn: fetchMyAccess,
+    enabled: hasRoles,
   });
 
-  const unauthorized = error instanceof ApiError && error.status === 401;
   useEffect(() => {
-    if (unauthorized) router.replace('/login');
-  }, [unauthorized, router]);
+    if (user && !hasRoles) router.replace('/onboarding');
+  }, [user, hasRoles, router]);
 
-  if (isPending || unauthorized) {
+  if (isPending || signedOut || (user && !hasRoles)) {
     return <p className="text-slate-600">Loading your account…</p>;
   }
   if (error) {
@@ -59,12 +49,27 @@ export function AccountSummary() {
         <dt className="font-medium text-slate-600">Email</dt>
         <dd data-testid="user-email">{user.email}</dd>
         <dt className="font-medium text-slate-600">Access</dt>
-        <dd data-testid="user-roles">{roleLabel(user)}</dd>
+        <dd>
+          <ul data-testid="user-roles" className="space-y-1">
+            {(access.data ?? []).map((m) => (
+              <li key={m.schoolId ?? 'platform'}>
+                {m.roles.map((r) => ROLE_LABEL[r]).join(', ')} —{' '}
+                {m.schoolName ?? 'all schools (platform)'}
+              </li>
+            ))}
+          </ul>
+        </dd>
       </dl>
-      <p className="text-sm text-slate-600">
-        Your dashboard will appear here once your school gives you access.
-      </p>
-      <SignOutButton />
+      <p className="text-sm text-slate-600">Your dashboard will appear here in the next release.</p>
+      <div className="flex flex-wrap items-center gap-3">
+        <Link
+          href="/profile"
+          className="rounded-full border border-brand-indigo px-5 py-2 text-sm font-semibold text-brand-indigo hover:bg-brand-lavender focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-sky"
+        >
+          Edit profile
+        </Link>
+        <SignOutButton />
+      </div>
     </section>
   );
 }

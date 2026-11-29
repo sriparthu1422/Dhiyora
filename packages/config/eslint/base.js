@@ -10,7 +10,14 @@ import tseslint from 'typescript-eslint';
 export function createBaseConfig({ tsconfigRootDir }) {
   return tseslint.config(
     {
-      ignores: ['dist/**', 'coverage/**', 'src/generated/**', '*.config.*', 'eslint.config.js'],
+      ignores: [
+        'dist/**',
+        'coverage/**',
+        'src/generated/**',
+        'test/fixtures/**/*.mjs',
+        '*.config.*',
+        'eslint.config.js',
+      ],
     },
     js.configs.recommended,
     ...tseslint.configs.recommendedTypeChecked,

@@ -2,12 +2,18 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { AccessModule } from './access/access.module.js';
+import { PermissionsGuard } from './access/permissions.guard.js';
+import { AccessRequestsModule } from './access-requests/access-requests.module.js';
+import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CsrfGuard } from './auth/csrf.guard.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { validateEnv } from './config/env.js';
 import { HealthModule } from './health/health.module.js';
+import { InvitationsModule } from './invitations/invitations.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { ProfileModule } from './profile/profile.module.js';
 
 @Module({
   imports: [
@@ -20,14 +26,20 @@ import { PrismaModule } from './prisma/prisma.module.js';
     // Default limit for every route; sign-in routes use a stricter limit (see AuthController).
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
     PrismaModule,
+    AuditModule,
     AuthModule,
+    AccessModule,
     HealthModule,
+    ProfileModule,
+    InvitationsModule,
+    AccessRequestsModule,
   ],
   providers: [
-    // Global guards run in this order: rate limit → CSRF → session.
+    // Global guards run in this order: rate limit → CSRF → session → permissions.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useExisting: CsrfGuard },
     { provide: APP_GUARD, useExisting: SessionGuard },
+    { provide: APP_GUARD, useExisting: PermissionsGuard },
   ],
 })
 export class AppModule {}
