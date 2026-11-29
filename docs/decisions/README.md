@@ -7,3 +7,4 @@
 | [0003](0003-toolchain-versions.md)            | Toolchain versions for Sprint 1              | Accepted                  |
 | [0004](0004-database-tenant-isolation.md)     | Tenant isolation in the database schema      | Accepted                  |
 | [0005](0005-authentication-sessions-csrf.md)  | Google sign-in, sessions and CSRF protection | Accepted                  |
+| [0006](0006-access-control-and-onboarding.md) | Access control, suspension and onboarding    | Accepted (owner-approved) |

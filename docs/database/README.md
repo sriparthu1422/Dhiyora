@@ -30,13 +30,14 @@ they sign in with Google using that email (Sprint 3).
 
 ## Entities (Layer 1)
 
-| Area                | Entities                                                                   |
-| ------------------- | -------------------------------------------------------------------------- |
-| Identity and access | User, ExternalAccount, Session, Role, Permission, RolePermission, UserRole |
-| Schools and people  | School, TeacherProfile, StudentProfile                                     |
-| Classes             | Class, Subject, Enrollment                                                 |
-| Assessment          | Assignment, Submission, Quiz, Question, QuizAttempt, Result                |
-| Content and records | File, Attendance, Notification, AuditLog                                   |
+| Area                                  | Entities                                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------- |
+| Identity and access                   | User, ExternalAccount, Session, Role, Permission, RolePermission, UserRole |
+| Schools and people                    | School, TeacherProfile, StudentProfile                                     |
+| Classes                               | Class, Subject, Enrollment                                                 |
+| Assessment                            | Assignment, Submission, Quiz, Question, QuizAttempt, Result                |
+| Content and records                   | File, Attendance, Notification, AuditLog                                   |
+| Onboarding (Sprint 4, owner-approved) | Invitation, AccessRequest                                                  |
 
 `RolePermission` and `UserRole` are the join tables for the plan's Role and Permission entities.
 

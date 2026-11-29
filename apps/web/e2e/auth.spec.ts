@@ -20,20 +20,16 @@ test.describe('Sprint 3 — Google authentication', () => {
     expect((await request.get('/api/auth/me')).status()).toBe(401);
   });
 
-  test('AUTH-01: a teacher signs in and reaches the signed-in area', async ({ page }) => {
-    const teacher = testIdentity('teacher');
-    await signInAs(page, teacher);
+  test('AUTH-01/02: a new user signs in and, without a role yet, reaches onboarding', async ({
+    page,
+  }) => {
+    const user = testIdentity('user');
+    await signInAs(page, user);
     await page.goto('/');
-    await expect(page.getByTestId('user-name')).toHaveText(teacher.name);
-    await expect(page.getByTestId('user-email')).toHaveText(teacher.email);
-    await expect(page.getByTestId('user-roles')).toHaveText('No role assigned yet');
-  });
-
-  test('AUTH-02: a student signs in and sees only their own account', async ({ page }) => {
-    const student = testIdentity('student');
-    await signInAs(page, student);
-    await page.goto('/');
-    await expect(page.getByTestId('user-email')).toHaveText(student.email);
+    await expect(page).toHaveURL(/\/onboarding$/);
+    await expect(page.getByRole('heading', { name: `Welcome, ${user.name}` })).toBeVisible();
+    await expect(page.getByText(user.email).first()).toBeVisible();
+    await expect(page.getByTestId('no-invitations')).toBeVisible();
   });
 
   test('the session cookie is HttpOnly and SameSite=Lax', async ({ page, context }) => {
@@ -49,8 +45,8 @@ test.describe('Sprint 3 — Google authentication', () => {
     page,
   }) => {
     await signInAs(page, testIdentity('teacher'));
-    await page.goto('/');
-    await expect(page.getByTestId('user-name')).toBeVisible();
+    await page.goto('/onboarding');
+    await expect(page.getByTestId('no-invitations')).toBeVisible();
 
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page).toHaveURL(/\/login$/);
