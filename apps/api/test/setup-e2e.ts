@@ -1,5 +1,9 @@
 import { getTestDatabaseUrl } from './test-env.js';
 
-// Runs in every test worker: point the API at the test database.
+// Runs in every test worker: point the API at the test database and enable test-only sign-in.
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL = getTestDatabaseUrl();
+process.env.AUTH_TEST_MODE = 'true';
+// Integration tests replace Google verification with a fake, so a placeholder client ID suffices.
+// A real ID from .env is used if one is set.
+process.env.GOOGLE_CLIENT_ID ||= '000000000000-integrationtests.apps.googleusercontent.com';

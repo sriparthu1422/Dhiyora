@@ -42,3 +42,7 @@ Thumbs.db
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Private local project journal and local Claude instructions (never commit)
+.dhiyora-private/
+CLAUDE.local.md

@@ -9,6 +9,9 @@ Rules: [`.claude/rules/testing.md`](../../.claude/rules/testing.md). Tooling dec
 | API integration | Vitest + Supertest, real PostgreSQL | `apps/api/test/*.e2e-spec.ts` | `pnpm test:e2e`     |
 | End-to-end      | Playwright (Chromium)               | `apps/web/e2e/*.spec.ts`      | `pnpm test:e2e:web` |
 
+End-to-end runs start the built API against the **test** database with `AUTH_TEST_MODE=true` and sign in
+through `POST /api/auth/test-login`; real Google sign-in is verified manually. Stop `pnpm dev` first.
+
 ## Running locally
 
 ```bash
