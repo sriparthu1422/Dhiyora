@@ -1,9 +1,9 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Sprint 1 foundation', () => {
-  test('home page shows Dhiyora with web, API and database connected', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.getByRole('heading', { level: 1, name: 'Dhiyora' })).toBeVisible();
+test.describe('System status (public)', () => {
+  test('status page shows web, API and database connected', async ({ page }) => {
+    await page.goto('/status');
+    await expect(page.getByRole('heading', { level: 1, name: 'System status' })).toBeVisible();
     await expect(page.getByTestId('status-web')).toHaveText('Connected');
     await expect(page.getByTestId('status-api')).toHaveText('Connected');
     await expect(page.getByTestId('status-database')).toHaveText('Connected');

@@ -10,7 +10,7 @@ This file only lists the commands for working in this repository.
 - `pnpm build` · `pnpm lint` · `pnpm typecheck` · `pnpm format:check`
 - `pnpm test` — unit tests (Vitest).
 - `pnpm test:e2e` — API integration tests against the `dhiyora_test` database.
-- `pnpm test:e2e:web` — Playwright end-to-end tests (requires `pnpm build` first).
+- `pnpm test:e2e:web` — Playwright end-to-end tests (requires `pnpm build` first; stop `pnpm dev`; uses the test database and AUTH_TEST_MODE).
 - `pnpm db:migrate` — create/apply a migration after editing `prisma/schema.prisma`, then run `pnpm db:generate`.
 - `pnpm db:generate` — regenerate the Prisma client.
 - `pnpm db:seed` — sync roles/permissions and create the first platform admin (`SEED_ADMIN_EMAIL`).

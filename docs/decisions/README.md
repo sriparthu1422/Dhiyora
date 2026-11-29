@@ -1,8 +1,9 @@
 # Architecture decision records
 
-| #                                             | Decision                                    | Status                    |
-| --------------------------------------------- | ------------------------------------------- | ------------------------- |
-| [0001](0001-monorepo-and-modular-monolith.md) | pnpm + Turborepo monorepo, modular monolith | Accepted                  |
-| [0002](0002-nestjs-12-with-vitest.md)         | NestJS 12 (ESM) with Vitest for API tests   | Accepted (owner-approved) |
-| [0003](0003-toolchain-versions.md)            | Toolchain versions for Sprint 1             | Accepted                  |
-| [0004](0004-database-tenant-isolation.md)     | Tenant isolation in the database schema     | Accepted                  |
+| #                                             | Decision                                     | Status                    |
+| --------------------------------------------- | -------------------------------------------- | ------------------------- |
+| [0001](0001-monorepo-and-modular-monolith.md) | pnpm + Turborepo monorepo, modular monolith  | Accepted                  |
+| [0002](0002-nestjs-12-with-vitest.md)         | NestJS 12 (ESM) with Vitest for API tests    | Accepted (owner-approved) |
+| [0003](0003-toolchain-versions.md)            | Toolchain versions for Sprint 1              | Accepted                  |
+| [0004](0004-database-tenant-isolation.md)     | Tenant isolation in the database schema      | Accepted                  |
+| [0005](0005-authentication-sessions-csrf.md)  | Google sign-in, sessions and CSRF protection | Accepted                  |
