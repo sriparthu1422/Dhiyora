@@ -110,7 +110,9 @@ function DashboardSidebar({ role }: { role: DashboardRole }) {
             <SidebarMenu data-testid="dashboard-nav">
               {config.sections.map((section) => {
                 const href = dashboardPath(role, section.slug);
-                const active = pathname === href;
+                // A section stays highlighted on its own sub-pages, e.g. /teacher/classes/<id>.
+                const active =
+                  pathname === href || (section.slug !== '' && pathname.startsWith(`${href}/`));
                 const Icon = section.icon;
                 return (
                   <SidebarMenuItem key={section.slug || 'overview'}>

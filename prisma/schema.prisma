@@ -393,6 +393,7 @@ model Enrollment {
   @@unique([classId, studentId])
   @@index([schoolId])
   @@index([studentId])
+  @@index([classId, status])
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -669,7 +670,8 @@ model Invitation {
   /// Stored lowercase.
   email       String
   role        RoleName
-  /// Set for student invitations to a class (from Sprint 6).
+  /// Set for student invitations to a class (Sprint 6). Accepting one grants the STUDENT role in the
+  /// school and an active enrollment in the class.
   classId     String?
   invitedById String
   status      InvitationStatus @default(PENDING)
@@ -682,6 +684,7 @@ model Invitation {
   invitedBy User   @relation("InvitationInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
 
   @@unique([schoolId, email, role], map: "Invitation_pending_school_role_key", where: raw("\"status\" = 'PENDING' AND \"classId\" IS NULL"))
+  @@unique([classId, email], map: "Invitation_pending_class_email_key", where: raw("\"status\" = 'PENDING' AND \"classId\" IS NOT NULL"))
   @@index([email, status])
   @@index([schoolId, status])
 }

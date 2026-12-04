@@ -1,0 +1,38 @@
+import { CSRF_HEADER } from '@dhiyora/types';
+import { meResponseSchema } from '@dhiyora/validation';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import request from 'supertest';
+
+let clientNumber = 0;
+
+/**
+ * Signs in through the test-mode login as a separate browser (own cookies, own client IP so rate
+ * limits are per client) and returns request helpers for that user.
+ */
+export async function signIn(
+  app: NestExpressApplication,
+  email: string,
+  name = email.split('@')[0]!,
+) {
+  clientNumber += 1;
+  const agent = request
+    .agent(app.getHttpServer())
+    .set('X-Forwarded-For', `10.2.${Math.floor(clientNumber / 250)}.${(clientNumber % 250) + 1}`);
+  const csrf = ((await agent.get('/api/auth/csrf')).body as { csrfToken: string }).csrfToken;
+  await agent.post('/api/auth/test-login').set(CSRF_HEADER, csrf).send({ email, name }).expect(200);
+  return {
+    email,
+    get: (path: string) => agent.get(`/api${path}`),
+    post: (path: string, body?: object) =>
+      agent
+        .post(`/api${path}`)
+        .set(CSRF_HEADER, csrf)
+        .send(body ?? {}),
+    patch: (path: string, body: object) =>
+      agent.patch(`/api${path}`).set(CSRF_HEADER, csrf).send(body),
+    delete: (path: string) => agent.delete(`/api${path}`).set(CSRF_HEADER, csrf),
+    roles: async () => meResponseSchema.parse((await agent.get('/api/auth/me')).body).user.roles,
+  };
+}
+
+export type Client = Awaited<ReturnType<typeof signIn>>;

@@ -29,4 +29,5 @@
   no data.
 - The dashboard role check in the browser is a convenience; the API enforces every permission (ADR 0006).
 - Updating shadcn components later means regenerating them in a scratch project and re-applying the import
-  rewrite and the Dhiyora variants (badge success/info/highlight/warning/error, button highlight/hover).
+  rewrite and the Dhiyora variants (badge success/info/highlight/warning/error, button highlight/hover,
+  and the solid-primary selected tab added in Sprint 6 because the default was hard to see).

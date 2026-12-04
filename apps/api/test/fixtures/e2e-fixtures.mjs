@@ -2,7 +2,8 @@
 // Seeds roles/permissions and a test platform admin, ensures one test school, and writes their
 // identifiers to the given JSON file. Runs against DATABASE_URL (the TEST database).
 //
-// Also ensures one teacher and one student in that school (fixed test accounts).
+// Also ensures one teacher and one student in that school (fixed test accounts), and a second
+// school so screens that choose between schools always have a choice (Sprint 6).
 //
 // Usage: node test/fixtures/e2e-fixtures.mjs <output.json> <admin-email>
 import { writeFileSync } from 'node:fs';
@@ -24,6 +25,11 @@ try {
     where: { code: 'e2e-school' },
     update: { status: 'ACTIVE' },
     create: { name: 'E2E School', code: 'e2e-school' },
+  });
+  const otherSchool = await prisma.school.upsert({
+    where: { code: 'e2e-other-school' },
+    update: { status: 'ACTIVE' },
+    create: { name: 'E2E Other School', code: 'e2e-other-school' },
   });
   const teacherEmail = 'e2e-teacher@school.test';
   const studentEmail = 'e2e-student@school.test';
@@ -56,6 +62,7 @@ try {
       teacherEmail,
       studentEmail,
       school: { id: school.id, code: school.code, name: school.name },
+      otherSchool: { id: otherSchool.id, code: otherSchool.code, name: otherSchool.name },
     }),
   );
 } finally {

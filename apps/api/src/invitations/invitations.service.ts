@@ -1,5 +1,6 @@
 import type {
   AuthUser,
+  ClassInvitation,
   CreateInvitationRequest,
   MyInvitation,
   SchoolInvitation,
@@ -17,6 +18,8 @@ import { AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../auth/auth.types.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { ClassAccessService } from '../classes/class-access.service.js';
+import { EnrollmentsService } from '../classes/enrollments.service.js';
 
 /** Invitations expire 14 days after they are sent (owner decision G9). */
 export const INVITATION_TTL_DAYS = 14;
@@ -28,6 +31,8 @@ export class InvitationsService {
     private readonly prisma: PrismaService,
     private readonly membership: MembershipService,
     private readonly audit: AuditService,
+    private readonly classAccess: ClassAccessService,
+    private readonly enrollments: EnrollmentsService,
   ) {}
 
   /** A school admin (or the platform admin) invites a teacher or administrator to the school. */
@@ -85,9 +90,80 @@ export class InvitationsService {
     }
   }
 
+  /** A teacher invites a student (by Google email) to one of their classes. */
+  async createForClass(
+    actor: AuthUser,
+    classId: string,
+    email: string,
+    context: RequestContext,
+  ): Promise<ClassInvitation> {
+    const klass = await this.classAccess.requireTeacher(actor, classId, 'enrollment.manage');
+    const alreadyIn = await this.prisma.enrollment.count({
+      where: { classId: klass.id, status: 'ACTIVE', student: { user: { email } } },
+    });
+    if (alreadyIn > 0) throw new ConflictException('This student is already in the class');
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        const invitation = await tx.invitation.create({
+          data: {
+            schoolId: klass.schoolId,
+            classId: klass.id,
+            email,
+            role: 'STUDENT',
+            invitedById: actor.id,
+            expiresAt: new Date(Date.now() + INVITATION_TTL_DAYS * DAY_MS),
+          },
+          include: { invitedBy: { select: { name: true } } },
+        });
+        await this.audit.record(
+          {
+            actorId: actor.id,
+            schoolId: klass.schoolId,
+            action: 'invitation.create',
+            entityType: 'Invitation',
+            entityId: invitation.id,
+            after: { email, role: 'STUDENT', classId: klass.id },
+            context,
+          },
+          tx,
+        );
+        return toClassInvitation(invitation);
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('This student already has a pending invitation to the class');
+      }
+      throw error;
+    }
+  }
+
+  /** The class's invitations, for its teacher or school administrators. */
+  async listForClass(actor: AuthUser, classId: string): Promise<ClassInvitation[]> {
+    const { klass } = await this.classAccess.requireStaff(actor, classId);
+    const invitations = await this.prisma.invitation.findMany({
+      where: { classId: klass.id },
+      include: { invitedBy: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 500,
+    });
+    return invitations.map(toClassInvitation);
+  }
+
+  async revokeForClass(
+    actor: AuthUser,
+    classId: string,
+    id: string,
+    context: RequestContext,
+  ): Promise<void> {
+    const klass = await this.classAccess.requireTeacher(actor, classId, 'enrollment.manage', {
+      allowArchived: true,
+    });
+    await this.revoke(actor, klass.schoolId, id, context, klass.id);
+  }
+
   async listForSchool(schoolId: string): Promise<SchoolInvitation[]> {
     const invitations = await this.prisma.invitation.findMany({
-      where: { schoolId },
+      where: { schoolId, classId: null },
       include: { invitedBy: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
       take: 200,
@@ -95,14 +171,18 @@ export class InvitationsService {
     return invitations.map(toSchoolInvitation);
   }
 
+  /** Revokes a pending school invitation, or with `classId` a pending invitation to that class. */
   async revoke(
     actor: AuthUser,
     schoolId: string,
     id: string,
     context: RequestContext,
+    classId?: string,
   ): Promise<void> {
     await this.prisma.$transaction(async (tx) => {
-      const invitation = await tx.invitation.findFirst({ where: { id, schoolId } });
+      const invitation = await tx.invitation.findFirst({
+        where: { id, schoolId, classId: classId ?? null },
+      });
       if (!invitation) throw new NotFoundException('Invitation not found');
       if (invitation.status !== 'PENDING') {
         throw new ConflictException('Only pending invitations can be revoked');
@@ -135,14 +215,20 @@ export class InvitationsService {
         status: 'PENDING',
         expiresAt: { gt: new Date() },
         school: { status: 'ACTIVE' },
+        OR: [{ classId: null }, { class: { archivedAt: null } }],
       },
-      include: { school: true, invitedBy: { select: { name: true } } },
+      include: {
+        school: true,
+        class: { select: { id: true, name: true } },
+        invitedBy: { select: { name: true } },
+      },
       orderBy: { createdAt: 'asc' },
     });
     return invitations.map((i) => ({
       id: i.id,
       school: { id: i.school.id, name: i.school.name },
       role: i.role,
+      class: i.class,
       invitedBy: { name: i.invitedBy.name },
       expiresAt: i.expiresAt.toISOString(),
     }));
@@ -165,7 +251,7 @@ export class InvitationsService {
     const expired = await this.prisma.$transaction(async (tx) => {
       const invitation = await tx.invitation.findUnique({
         where: { id },
-        include: { school: true },
+        include: { school: true, class: { select: { archivedAt: true } } },
       });
       // Not found and "addressed to someone else" look the same, so invitations cannot be probed.
       if (!invitation || invitation.email !== user.email) {
@@ -182,6 +268,9 @@ export class InvitationsService {
       }
       if (invitation.school.status !== 'ACTIVE')
         throw new NotFoundException('Invitation not found');
+      if (outcome === 'ACCEPTED' && invitation.class?.archivedAt) {
+        throw new ConflictException('This class has been archived by the teacher');
+      }
 
       await tx.invitation.update({
         where: { id },
@@ -200,7 +289,17 @@ export class InvitationsService {
         },
         tx,
       );
-      if (outcome === 'ACCEPTED') {
+      if (outcome === 'ACCEPTED' && invitation.classId) {
+        // A class invitation is the teacher's approval: the student joins the class at once.
+        await this.enrollments.activate(tx, {
+          userId: user.id,
+          classId: invitation.classId,
+          schoolId: invitation.schoolId,
+          actorId: user.id,
+          via: `invitation:${id}`,
+          context,
+        });
+      } else if (outcome === 'ACCEPTED') {
         await this.membership.grantRole(tx, {
           userId: user.id,
           schoolId: invitation.schoolId,
@@ -214,6 +313,24 @@ export class InvitationsService {
     });
     if (expired) throw new GoneException('This invitation has expired. Ask for a new one.');
   }
+}
+
+function toClassInvitation(i: {
+  id: string;
+  email: string;
+  status: ClassInvitation['status'];
+  expiresAt: Date;
+  createdAt: Date;
+  invitedBy: { name: string };
+}): ClassInvitation {
+  return {
+    id: i.id,
+    email: i.email,
+    status: i.status,
+    expiresAt: i.expiresAt.toISOString(),
+    createdAt: i.createdAt.toISOString(),
+    invitedBy: { name: i.invitedBy.name },
+  };
 }
 
 function toSchoolInvitation(i: {

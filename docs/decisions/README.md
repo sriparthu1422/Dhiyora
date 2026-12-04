@@ -9,3 +9,4 @@
 | [0005](0005-authentication-sessions-csrf.md)  | Google sign-in, sessions and CSRF protection      | Accepted                  |
 | [0006](0006-access-control-and-onboarding.md) | Access control, suspension and onboarding         | Accepted (owner-approved) |
 | [0007](0007-design-system.md)                 | Design system: palette, components and dashboards | Accepted (owner-approved) |
+| [0008](0008-school-and-class-management.md)   | School and class management                       | Accepted (owner-approved) |
