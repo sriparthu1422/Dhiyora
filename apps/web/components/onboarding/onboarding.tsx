@@ -24,11 +24,13 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { createAccessRequestSchema } from '@dhiyora/validation';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { GraduationCapIcon, MailIcon } from 'lucide-react';
+import { MailIcon } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { SignOutButton } from '@/components/auth/sign-out-button';
+import { JoinClassCard } from '@/components/classes/join-class-card';
+import { MyRequests } from '@/components/classes/student-classes';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import {
   fetchMyAccessRequests,
@@ -38,6 +40,7 @@ import {
   ROLE_LABEL,
 } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
+import { classKeys, fetchMyEnrollments } from '@/lib/api/classes';
 
 function errorText(error: unknown): string {
   return error instanceof ApiError ? error.message : 'Something went wrong. Please try again.';
@@ -55,6 +58,7 @@ export function Onboarding() {
     queryKey: ['me', 'access-requests'],
     queryFn: fetchMyAccessRequests,
   });
+  const enrollments = useQuery({ queryKey: classKeys.mine, queryFn: fetchMyEnrollments });
 
   useEffect(() => {
     if (user && user.roles.length > 0) router.replace('/');
@@ -66,7 +70,10 @@ export function Onboarding() {
     onSuccess: async (_data, { answer }) => {
       toast.success(answer === 'accept' ? 'Invitation accepted' : 'Invitation declined');
       await queryClient.invalidateQueries({ queryKey: ['me'] });
-      if (answer === 'accept') await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+      if (answer === 'accept') {
+        await queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
+        await queryClient.invalidateQueries({ queryKey: classKeys.mine });
+      }
     },
   });
 
@@ -116,7 +123,9 @@ export function Onboarding() {
                 >
                   <div>
                     <p className="font-medium">
-                      {invitation.school.name} — {ROLE_LABEL[invitation.role]}
+                      {invitation.class
+                        ? `${invitation.class.name} (${invitation.school.name}) — Student`
+                        : `${invitation.school.name} — ${ROLE_LABEL[invitation.role]}`}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       Invited by {invitation.invitedBy.name} · expires{' '}
@@ -150,6 +159,9 @@ export function Onboarding() {
         </CardContent>
       </Card>
 
+      <JoinClassCard />
+      {(enrollments.data?.length ?? 0) > 0 && <MyRequests enrollments={enrollments.data!} />}
+
       <TeacherAccessRequest />
 
       {(requests.data?.length ?? 0) > 0 && (
@@ -177,21 +189,6 @@ export function Onboarding() {
           </CardContent>
         </Card>
       )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Students</h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          <EmptyState
-            icon={<GraduationCapIcon aria-hidden />}
-            title="Joining with a class code is coming soon"
-            description="Your teacher will share a class code that you can enter here (Sprint 6)."
-          />
-        </CardContent>
-      </Card>
 
       <SignOutButton />
     </div>

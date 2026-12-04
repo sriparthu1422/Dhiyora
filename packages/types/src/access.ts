@@ -31,6 +31,8 @@ export interface MyInvitation {
   id: string;
   school: SchoolRef;
   role: RoleName;
+  /** Set for a student invitation to a class (Sprint 6). */
+  class: { id: string; name: string } | null;
   invitedBy: { name: string };
   expiresAt: string;
 }

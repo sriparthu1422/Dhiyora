@@ -32,4 +32,12 @@ describe('dashboard navigation', () => {
       expect(new Set(slugs).size).toBe(slugs.length);
     }
   });
+
+  it('opens the Sprint 6 sections (classes, students, subjects, schools, teachers)', () => {
+    const available = (role: keyof typeof DASHBOARDS) =>
+      DASHBOARDS[role].sections.filter((s) => s.slug && !s.availableIn).map((s) => s.slug);
+    expect(available('teacher')).toEqual(['classes', 'students']);
+    expect(available('student')).toEqual(['classes', 'subjects']);
+    expect(available('admin')).toEqual(['teachers', 'schools', 'classes']);
+  });
 });

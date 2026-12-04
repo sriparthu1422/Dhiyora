@@ -7,6 +7,7 @@ import { PermissionsGuard } from './access/permissions.guard.js';
 import { AccessRequestsModule } from './access-requests/access-requests.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
+import { ClassesModule } from './classes/classes.module.js';
 import { CsrfGuard } from './auth/csrf.guard.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { validateEnv } from './config/env.js';
@@ -14,6 +15,7 @@ import { HealthModule } from './health/health.module.js';
 import { InvitationsModule } from './invitations/invitations.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProfileModule } from './profile/profile.module.js';
+import { SchoolsModule } from './schools/schools.module.js';
 
 @Module({
   imports: [
@@ -33,6 +35,8 @@ import { ProfileModule } from './profile/profile.module.js';
     ProfileModule,
     InvitationsModule,
     AccessRequestsModule,
+    SchoolsModule,
+    ClassesModule,
   ],
   providers: [
     // Global guards run in this order: rate limit → CSRF → session → permissions.

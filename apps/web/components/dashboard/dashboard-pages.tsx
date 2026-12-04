@@ -50,9 +50,14 @@ export function DashboardOverview({ role }: { role: DashboardRole }) {
   );
 }
 
-/** Static params for a dashboard's section routes (at least one is required with Cache Components). */
+/** Sections not built yet; built sections have their own routes (e.g. /teacher/classes). */
+export function placeholderSections(role: DashboardRole) {
+  return DASHBOARDS[role].sections.filter((s) => s.slug && s.availableIn);
+}
+
+/** Static params for a dashboard's placeholder routes (at least one is required with Cache Components). */
 export function sectionParams(role: DashboardRole) {
-  return DASHBOARDS[role].sections.filter((s) => s.slug).map((s) => ({ section: s.slug }));
+  return placeholderSections(role).map((s) => ({ section: s.slug }));
 }
 
 /**
@@ -67,7 +72,7 @@ export async function DashboardSectionPage({
   params: Promise<{ section: string }>;
 }) {
   const { section: slug } = await params;
-  const section = DASHBOARDS[role].sections.find((s) => s.slug === slug && s.slug !== '');
+  const section = placeholderSections(role).find((s) => s.slug === slug);
   if (!section) notFound();
   const Icon = section.icon;
   return (

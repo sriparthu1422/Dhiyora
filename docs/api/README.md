@@ -118,3 +118,47 @@ Invitations expire after 14 days. No email is sent: tell the person to sign in w
 | `POST /api/schools/:schoolId/access-requests/:id/reject`  | `teacher.manage` |                                                                                                         |
 
 Role grants, invitation and request decisions are recorded in the audit log.
+
+## Schools and classes (Sprint 6)
+
+Design: [ADR 0008](../decisions/0008-school-and-class-management.md). Endpoints under `/classes/:classId`
+check access to that class on the server: a user who may not see the class gets `404 Class not found`
+(also for classes of another school); changing an archived class returns `409`.
+
+### Schools
+
+| Method and path                       | Permission                  | Purpose                                                                                 |
+| ------------------------------------- | --------------------------- | --------------------------------------------------------------------------------------- |
+| `POST /api/schools`                   | platform administrator only | Body `{ name, code }` → `201` school. `403` for school administrators, `409` code taken |
+| `GET /api/schools`                    | `school.manage`             | `{ schools }` you administer, with teacher, student and class counts                    |
+| `GET /api/schools/:schoolId/teachers` | `teacher.manage`            | `{ teachers }` of the school                                                            |
+| `POST /api/schools/:schoolId/classes` | `class.create`              | Body `{ name, description?, joinRequiresApproval? }` → `201 { class }`                  |
+| `GET /api/schools/:schoolId/classes`  | `class.manage`              | `{ classes }` of the school (read-only for administrators)                              |
+
+### Classes
+
+| Method and path                                                 | Who                     | Purpose                                                                                             |
+| --------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET /api/me/teaching-classes`                                  | teacher                 | `{ classes }` you teach                                                                             |
+| `GET /api/classes/:classId`                                     | teacher, admin, student | `{ class }`; `manage` (code, expiry, approval setting, counts) is `null` for students               |
+| `PATCH /api/classes/:classId`                                   | class teacher           | Body `{ name?, description?, joinRequiresApproval?, codeExpiresAt? }`; expiry must be in the future |
+| `POST /api/classes/:classId/archive` · `/restore`               | class teacher           | `200 { class }`                                                                                     |
+| `POST /api/classes/:classId/code/rotate`                        | class teacher           | `200 { class }` with a new code; the old code stops working                                         |
+| `POST /api/classes/:classId/subjects`                           | class teacher           | Body `{ name }` → `201`; `409` duplicate name                                                       |
+| `PATCH` · `DELETE /api/classes/:classId/subjects/:subjectId`    | class teacher           | Rename (`409` duplicate) · remove (`204`)                                                           |
+| `GET /api/classes/:classId/enrollments?status=`                 | class teacher, admin    | `{ enrollments }`                                                                                   |
+| `POST /api/classes/:classId/enrollments/:id/approve`            | class teacher           | `204`; grants the STUDENT role if needed. `409` if decided, `410` if expired                        |
+| `POST /api/classes/:classId/enrollments/:id/reject` · `/remove` | class teacher           | `204`                                                                                               |
+| `POST /api/classes/:classId/invitations`                        | class teacher           | Body `{ email }` → `201`; `409` already pending or already enrolled                                 |
+| `GET /api/classes/:classId/invitations`                         | class teacher           | `{ invitations }` pending for the class                                                             |
+| `POST /api/classes/:classId/invitations/:id/revoke`             | class teacher           | `204`                                                                                               |
+
+### Joining (students)
+
+| Method and path              | Purpose                                                                                                                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/enrollments/join` | Body `{ code }` (any case, spaces and hyphens allowed) → `201 { enrollment }` (`ACTIVE` or `PENDING`). `404` invalid code, `409` already enrolled or waiting, `429` after 10 attempts/min |
+| `GET /api/me/enrollments`    | `{ enrollments }`: your classes and requests (stale requests show as `EXPIRED` after 14 days)                                                                                             |
+
+Accepting a class invitation (`POST /api/me/invitations/:id/accept`) enrolls you in the class; `409` if
+the class is archived.

@@ -10,6 +10,7 @@ export function fixtures(): {
   teacherEmail: string;
   studentEmail: string;
   school: { id: string; code: string; name: string };
+  otherSchool: { id: string; code: string; name: string };
 } {
   return JSON.parse(readFileSync(FIXTURES_FILE, 'utf8')) as ReturnType<typeof fixtures>;
 }

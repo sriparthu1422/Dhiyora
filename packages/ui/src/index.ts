@@ -19,6 +19,7 @@ export * from './components/sidebar.js';
 export * from './components/skeleton.js';
 export * from './components/sonner.js';
 export * from './components/spinner.js';
+export * from './components/switch.js';
 export * from './components/table.js';
 export * from './components/tabs.js';
 export * from './components/textarea.js';

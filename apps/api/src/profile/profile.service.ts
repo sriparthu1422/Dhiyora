@@ -13,8 +13,12 @@ export class ProfileService {
       include: {
         teacherProfiles: { include: { school: { select: { name: true } } } },
         studentProfiles: { include: { school: { select: { name: true } } } },
+        roles: { where: { role: { name: 'STUDENT' } }, select: { schoolId: true } },
       },
     });
+    // A student profile is created with a class join request (Sprint 6); it is shown only once the
+    // teacher has approved and the user holds the STUDENT role in that school.
+    const studentSchools = new Set(user.roles.map((r) => r.schoolId));
     return {
       id: user.id,
       name: user.name,
@@ -26,12 +30,14 @@ export class ProfileService {
         title: t.title,
         bio: t.bio,
       })),
-      studentProfiles: user.studentProfiles.map((s) => ({
-        schoolId: s.schoolId,
-        schoolName: s.school.name,
-        studentNumber: s.studentNumber,
-        gradeLevel: s.gradeLevel,
-      })),
+      studentProfiles: user.studentProfiles
+        .filter((s) => studentSchools.has(s.schoolId))
+        .map((s) => ({
+          schoolId: s.schoolId,
+          schoolName: s.school.name,
+          studentNumber: s.studentNumber,
+          gradeLevel: s.gradeLevel,
+        })),
     };
   }
 

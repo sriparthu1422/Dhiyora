@@ -1,10 +1,13 @@
 import type {
+  ClassInvitation,
+  ClassInvitationsResponse,
+  CreateClassInvitationRequest,
   CreateInvitationRequest,
   MyInvitationsResponse,
   SchoolInvitation,
   SchoolInvitationsResponse,
 } from '@dhiyora/types';
-import { createInvitationSchema } from '@dhiyora/validation';
+import { createClassInvitationSchema, createInvitationSchema } from '@dhiyora/validation';
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { RequirePermission } from '../access/require-permission.decorator.js';
@@ -77,5 +80,40 @@ export class MyInvitationsController {
     @Req() req: Request,
   ): Promise<void> {
     return this.invitations.decline(auth.user, id, requestContext(req));
+  }
+}
+
+/** A teacher invites students to one of their classes (checked against the class's school). */
+@Controller('classes/:classId/invitations')
+export class ClassInvitationsController {
+  constructor(private readonly invitations: InvitationsService) {}
+
+  @Post()
+  create(
+    @CurrentAuth() auth: AuthContext,
+    @Param('classId') classId: string,
+    @Body(new ZodValidationPipe(createClassInvitationSchema)) body: CreateClassInvitationRequest,
+    @Req() req: Request,
+  ): Promise<ClassInvitation> {
+    return this.invitations.createForClass(auth.user, classId, body.email, requestContext(req));
+  }
+
+  @Get()
+  async list(
+    @CurrentAuth() auth: AuthContext,
+    @Param('classId') classId: string,
+  ): Promise<ClassInvitationsResponse> {
+    return { invitations: await this.invitations.listForClass(auth.user, classId) };
+  }
+
+  @Post(':id/revoke')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  revoke(
+    @CurrentAuth() auth: AuthContext,
+    @Param('classId') classId: string,
+    @Param('id') id: string,
+    @Req() req: Request,
+  ): Promise<void> {
+    return this.invitations.revokeForClass(auth.user, classId, id, requestContext(req));
   }
 }
