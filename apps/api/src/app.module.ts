@@ -13,9 +13,11 @@ import { SessionGuard } from './auth/session.guard.js';
 import { validateEnv } from './config/env.js';
 import { HealthModule } from './health/health.module.js';
 import { InvitationsModule } from './invitations/invitations.module.js';
+import { MaterialsModule } from './materials/materials.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { SchoolsModule } from './schools/schools.module.js';
+import { StorageModule } from './storage/storage.module.js';
 
 @Module({
   imports: [
@@ -29,6 +31,7 @@ import { SchoolsModule } from './schools/schools.module.js';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
     PrismaModule,
     AuditModule,
+    StorageModule,
     AuthModule,
     AccessModule,
     HealthModule,
@@ -37,6 +40,7 @@ import { SchoolsModule } from './schools/schools.module.js';
     AccessRequestsModule,
     SchoolsModule,
     ClassesModule,
+    MaterialsModule,
   ],
   providers: [
     // Global guards run in this order: rate limit → CSRF → session → permissions.

@@ -95,7 +95,7 @@ export const DASHBOARDS: Record<DashboardRole, DashboardConfig> = {
         title: 'Study materials',
         description: 'Upload and share study materials.',
         icon: FolderOpenIcon,
-        availableIn: 'Sprint 7',
+        availableIn: null,
       },
       {
         slug: 'results',
@@ -144,7 +144,7 @@ export const DASHBOARDS: Record<DashboardRole, DashboardConfig> = {
         title: 'Study materials',
         description: 'Materials shared by your teachers.',
         icon: FolderOpenIcon,
-        availableIn: 'Sprint 7',
+        availableIn: null,
       },
       {
         slug: 'assignments',

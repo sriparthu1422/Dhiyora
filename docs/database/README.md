@@ -83,6 +83,8 @@ erDiagram
 | Unique user email, session token hash, class code, file storage key | Unique indexes                                                           |
 | A platform-wide role is assigned once per user                      | Partial unique index on `UserRole` where `schoolId` is null              |
 | One enrollment per student per class (no duplicates)                | Unique `(classId, studentId)`                                            |
+| A removed subject keeps its study materials (Sprint 7)              | `File.subjectId` `ON DELETE SET NULL`                                    |
+| Deleted materials stay for the audit history (Sprint 7)             | Soft delete: `File.deletedAt`; the stored object is removed              |
 | One pending invitation per class and email (Sprint 6)               | Partial unique index on `Invitation` where pending and `classId` is set  |
 | One submission per student per assignment                           | Unique `(assignmentId, studentId)`                                       |
 | Quiz attempts numbered uniquely per student                         | Unique `(quizId, studentId, attemptNumber)`                              |

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
 // End-to-end tests run against production builds of the API and web app, using the TEST database
@@ -38,6 +39,9 @@ export default defineConfig({
         DATABASE_URL: testDatabaseUrl,
         AUTH_TEST_MODE: 'true',
         GOOGLE_CLIENT_ID: googleClientId,
+        // Uploaded study materials go to a temporary folder (never a cloud bucket).
+        STORAGE_DRIVER: 'local',
+        LOCAL_STORAGE_DIR: join(tmpdir(), 'dhiyora-e2e-storage'),
       },
     },
     {

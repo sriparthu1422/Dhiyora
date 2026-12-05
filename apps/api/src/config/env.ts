@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+/** An optional setting where an empty value (e.g. `GCS_BUCKET=` copied from .env.example) means unset. */
+const optional = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (value === '' ? undefined : value), schema.optional());
+
 /**
  * Environment variables required by the API. Validated once at startup;
  * the API refuses to start if any value is missing or invalid.
@@ -29,6 +33,22 @@ export const envSchema = z
      * Refused in production (see the check below).
      */
     AUTH_TEST_MODE: z.stringbool().default(false),
+    /**
+     * Where uploaded files are kept (S7-1): `local` (a folder on this machine, for development and
+     * automated tests) or `gcs` (Google Cloud Storage). Production requires `gcs`.
+     */
+    STORAGE_DRIVER: z.enum(['local', 'gcs']).default('local'),
+    /** Folder for the local driver (relative to the API's working directory). */
+    LOCAL_STORAGE_DIR: z.string().min(1).default('.storage'),
+    /**
+     * Key that signs the local driver's short-lived file links. If unset, a random key is made at
+     * startup (links then stop working when the API restarts).
+     */
+    STORAGE_SIGNING_SECRET: optional(z.string().min(32)),
+    /** Private Google Cloud Storage bucket (driver `gcs`). */
+    GCS_BUCKET: optional(z.string().min(3)),
+    /** Optional: the bucket's project (otherwise taken from the credentials). */
+    GCS_PROJECT_ID: optional(z.string().min(1)),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && env.AUTH_TEST_MODE) {
@@ -36,6 +56,20 @@ export const envSchema = z
         code: 'custom',
         path: ['AUTH_TEST_MODE'],
         message: 'AUTH_TEST_MODE must not be enabled in production',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.STORAGE_DRIVER !== 'gcs') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_DRIVER'],
+        message: 'STORAGE_DRIVER must be gcs in production',
+      });
+    }
+    if (env.STORAGE_DRIVER === 'gcs' && !env.GCS_BUCKET) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['GCS_BUCKET'],
+        message: 'GCS_BUCKET is required when STORAGE_DRIVER is gcs',
       });
     }
   });

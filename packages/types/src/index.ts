@@ -59,3 +59,13 @@ export type {
   SubjectSummary,
   UpdateClassRequest,
 } from './classes.js';
+export type {
+  ClassMaterial,
+  ClassMaterialsResponse,
+  MaterialKind,
+  MaterialResponse,
+  MaterialsResponse,
+  MaterialSummary,
+  UpdateMaterialRequest,
+  UploadMaterialFields,
+} from './materials.js';

@@ -1,12 +1,13 @@
 # Architecture decision records
 
-| #                                             | Decision                                          | Status                    |
-| --------------------------------------------- | ------------------------------------------------- | ------------------------- |
-| [0001](0001-monorepo-and-modular-monolith.md) | pnpm + Turborepo monorepo, modular monolith       | Accepted                  |
-| [0002](0002-nestjs-12-with-vitest.md)         | NestJS 12 (ESM) with Vitest for API tests         | Accepted (owner-approved) |
-| [0003](0003-toolchain-versions.md)            | Toolchain versions for Sprint 1                   | Accepted                  |
-| [0004](0004-database-tenant-isolation.md)     | Tenant isolation in the database schema           | Accepted                  |
-| [0005](0005-authentication-sessions-csrf.md)  | Google sign-in, sessions and CSRF protection      | Accepted                  |
-| [0006](0006-access-control-and-onboarding.md) | Access control, suspension and onboarding         | Accepted (owner-approved) |
-| [0007](0007-design-system.md)                 | Design system: palette, components and dashboards | Accepted (owner-approved) |
-| [0008](0008-school-and-class-management.md)   | School and class management                       | Accepted (owner-approved) |
+| #                                                | Decision                                          | Status                    |
+| ------------------------------------------------ | ------------------------------------------------- | ------------------------- |
+| [0001](0001-monorepo-and-modular-monolith.md)    | pnpm + Turborepo monorepo, modular monolith       | Accepted                  |
+| [0002](0002-nestjs-12-with-vitest.md)            | NestJS 12 (ESM) with Vitest for API tests         | Accepted (owner-approved) |
+| [0003](0003-toolchain-versions.md)               | Toolchain versions for Sprint 1                   | Accepted                  |
+| [0004](0004-database-tenant-isolation.md)        | Tenant isolation in the database schema           | Accepted                  |
+| [0005](0005-authentication-sessions-csrf.md)     | Google sign-in, sessions and CSRF protection      | Accepted                  |
+| [0006](0006-access-control-and-onboarding.md)    | Access control, suspension and onboarding         | Accepted (owner-approved) |
+| [0007](0007-design-system.md)                    | Design system: palette, components and dashboards | Accepted (owner-approved) |
+| [0008](0008-school-and-class-management.md)      | School and class management                       | Accepted (owner-approved) |
+| [0009](0009-study-materials-and-file-storage.md) | Study materials and file storage                  | Accepted (owner-approved) |
