@@ -14,3 +14,5 @@
 | [0010](0010-assignments-and-submissions.md)      | Assignments and submissions                       | Accepted (owner-approved) |
 | [0011](0011-quizzes-and-results.md)              | Quizzes, assessments and Results pages            | Accepted (owner-approved) |
 | [0012](0012-attendance-and-notifications.md)     | Attendance and notifications                      | Accepted (owner-approved) |
+| [0013](0013-admin-dashboard-and-reports.md)      | Admin dashboard and reports                       | Accepted (owner-approved) |
+| [0014](0014-trusted-client-address.md)           | Trusted client address (X-Forwarded-For)          | Accepted (owner-approved) |

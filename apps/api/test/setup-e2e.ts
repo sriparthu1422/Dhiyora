@@ -12,3 +12,6 @@ process.env.GOOGLE_CLIENT_ID ||= '000000000000-integrationtests.apps.googleuserc
 // Uploaded files go to a temporary folder through the local storage driver (never a cloud bucket).
 process.env.STORAGE_DRIVER = 'local';
 process.env.LOCAL_STORAGE_DIR = join(tmpdir(), 'dhiyora-test-storage');
+// Supertest stands in for a trusted proxy in front of the API, so tests can act as separate
+// clients (per-address rate limits) by sending X-Forwarded-For.
+process.env.TRUST_PROXY = 'loopback';

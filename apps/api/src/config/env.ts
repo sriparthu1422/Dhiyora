@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseTrustProxy, type TrustProxy } from './trust-proxy.js';
 
 /** An optional setting where an empty value (e.g. `GCS_BUCKET=` copied from .env.example) means unset. */
 const optional = <T extends z.ZodType>(schema: T) =>
@@ -43,6 +44,34 @@ export const envSchema = z
      * Refused in production (see the check below).
      */
     AUTH_TEST_MODE: z.stringbool().default(false),
+    /**
+     * Default requests per minute from one address, for every route without its own limit
+     * (sign-in, uploads and exports keep their stricter limits). Raised only for the browser test
+     * run, where every test browser shares one address.
+     */
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(100_000).default(300),
+    /**
+     * Proxies allowed to tell the API the client's address (X-Forwarded-For), which is used for
+     * per-address rate limits and saved with sessions and audit entries. Default `false`: trust
+     * nobody. The Next.js /api forwarding passes on whatever the browser sent, so it must never be
+     * trusted; set this only for a proxy that writes the header itself (the production load
+     * balancer, Sprint 23).
+     */
+    TRUST_PROXY: z
+      .string()
+      .default('false')
+      .transform((value, ctx): TrustProxy => {
+        const parsed = parseTrustProxy(value);
+        if (parsed === null) {
+          ctx.addIssue({
+            code: 'custom',
+            message:
+              'TRUST_PROXY must be false, a hop count from 1 to 10, or a comma-separated list of addresses, ranges, loopback, linklocal or uniquelocal',
+          });
+          return z.NEVER;
+        }
+        return parsed;
+      }),
     /**
      * Where uploaded files are kept (S7-1): `local` (a folder on this machine, for development and
      * automated tests) or `gcs` (Google Cloud Storage). Production requires `gcs`.

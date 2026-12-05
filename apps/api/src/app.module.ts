@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AccessModule } from './access/access.module.js';
+import { AdminModule } from './admin/admin.module.js';
 import { PermissionsGuard } from './access/permissions.guard.js';
 import { AccessRequestsModule } from './access-requests/access-requests.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
@@ -12,7 +13,7 @@ import { AuthModule } from './auth/auth.module.js';
 import { ClassesModule } from './classes/classes.module.js';
 import { CsrfGuard } from './auth/csrf.guard.js';
 import { SessionGuard } from './auth/session.guard.js';
-import { validateEnv } from './config/env.js';
+import { type Env, validateEnv } from './config/env.js';
 import { EventsModule } from './events/domain-events.js';
 import { HealthModule } from './health/health.module.js';
 import { InvitationsModule } from './invitations/invitations.module.js';
@@ -35,7 +36,12 @@ import { ResultsModule } from './results/results.module.js';
       validate: validateEnv,
     }),
     // Default limit for every route; sign-in routes use a stricter limit (see AuthController).
-    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => [
+        { ttl: 60_000, limit: config.get('RATE_LIMIT_PER_MINUTE', { infer: true }) },
+      ],
+    }),
     PrismaModule,
     AuditModule,
     EventsModule,
@@ -55,6 +61,7 @@ import { ResultsModule } from './results/results.module.js';
     ResultsModule,
     AttendanceModule,
     NotificationsModule,
+    AdminModule,
   ],
   providers: [
     // Global guards run in this order: rate limit → CSRF → session → permissions.

@@ -54,6 +54,15 @@ describe('dashboard navigation', () => {
       'results',
       'attendance',
     ]);
-    expect(available('admin')).toEqual(['teachers', 'schools', 'classes']);
+    expect(available('admin')).toEqual([
+      'users',
+      'teachers',
+      'students',
+      'schools',
+      'classes',
+      'reports',
+      'settings',
+      'audit-logs',
+    ]);
   });
 });

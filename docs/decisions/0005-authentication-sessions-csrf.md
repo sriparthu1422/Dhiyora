@@ -40,8 +40,9 @@ In addition to SameSite cookies, every state-changing request (POST/PUT/PATCH/DE
 ### Rate limiting
 
 `@nestjs/throttler`: 300 requests/min per client by default; **10 sign-in attempts/min** per client.
-The API trusts `X-Forwarded-For` from the local Next.js server (`trust proxy: loopback`); Next.js forwards
-the header it receives (verified 2026-11-29).
+~~The API trusts `X-Forwarded-For` from the local Next.js server (`trust proxy: loopback`).~~
+Replaced by [ADR 0014](0014-trusted-client-address.md): Next.js passes on the browser's own header, so
+the API now trusts no proxy unless `TRUST_PROXY` names one.
 
 ### Automated tests (D4)
 

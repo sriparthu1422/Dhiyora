@@ -28,10 +28,11 @@ import {
   TableRow,
 } from '@dhiyora/ui';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3Icon } from 'lucide-react';
+import { BarChart3Icon, DownloadIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
 import { classKeys, fetchTeachingClasses } from '@/lib/api/classes';
+import { classResultsExportUrl } from '@/lib/api/admin';
 import { fetchClassResults, fetchMyResults, resultKeys } from '@/lib/api/results';
 import { dateTime, marksText } from '../assignments/shared';
 
@@ -187,15 +188,24 @@ export function ClassResultsTable({ classId }: { classId: string }) {
   const data: ClassResultsResponse = results.data;
   return (
     <Card>
-      <CardHeader>
-        <CardTitle>
-          <h2>{data.class.name}</h2>
-        </CardTitle>
-        <CardDescription>
-          {data.items.length} published assignment{data.items.length === 1 ? '' : 's'} and quiz
-          {data.items.length === 1 ? '' : 'zes'} · “—” means no result yet. Assignments count once
-          returned; for quizzes the best attempt counts.
-        </CardDescription>
+      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1.5">
+          <CardTitle>
+            <h2>{data.class.name}</h2>
+          </CardTitle>
+          <CardDescription>
+            {data.items.length} published assignment{data.items.length === 1 ? '' : 's'} and quiz
+            {data.items.length === 1 ? '' : 'zes'} · “—” means no result yet. Assignments count once
+            returned; for quizzes the best attempt counts.
+          </CardDescription>
+        </div>
+        {data.items.length > 0 && data.rows.length > 0 && (
+          <Button asChild variant="outline">
+            <a href={classResultsExportUrl(classId)} download>
+              <DownloadIcon aria-hidden /> Download CSV
+            </a>
+          </Button>
+        )}
       </CardHeader>
       <CardContent>
         {data.items.length === 0 || data.rows.length === 0 ? (

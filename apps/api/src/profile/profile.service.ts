@@ -67,9 +67,9 @@ export class ProfileService {
     const schoolIds = [...new Set(user.roles.map((r) => r.schoolId).filter((id) => id !== null))];
     const schools = await this.prisma.school.findMany({
       where: { id: { in: schoolIds } },
-      select: { id: true, name: true },
+      select: { id: true, name: true, defaultJoinRequiresApproval: true },
     });
-    const names = new Map(schools.map((s) => [s.id, s.name]));
+    const byId = new Map(schools.map((s) => [s.id, s]));
     const groups = new Map<string | null, AuthUser['roles']>();
     for (const role of user.roles) {
       groups.set(role.schoolId, [...(groups.get(role.schoolId) ?? []), role]);
@@ -78,7 +78,9 @@ export class ProfileService {
       .sort(([a], [b]) => (a === null ? -1 : b === null ? 1 : 0))
       .map(([schoolId, roles]) => ({
         schoolId,
-        schoolName: schoolId === null ? null : (names.get(schoolId) ?? null),
+        schoolName: schoolId === null ? null : (byId.get(schoolId)?.name ?? null),
+        defaultJoinRequiresApproval:
+          schoolId === null ? null : (byId.get(schoolId)?.defaultJoinRequiresApproval ?? true),
         roles: roles.map((r) => r.role),
         permissions: permissionsOf(roles),
       }));

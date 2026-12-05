@@ -274,3 +274,31 @@ within 24 hours (students who have not handed in), quiz published, work returned
 
 Each notification has `type`, `title`, `message`, `link` (a student page), `dueAt`, `createdAt` and
 `readAt`; the text is built on the server.
+
+## Admin dashboard (Sprint 11)
+
+Administrators only (ADR 0013). Routes under `/schools/:schoolId` need the permission in that school
+(`403` otherwise); a person or audit entry outside your schools is `404`. Lists page with
+`?page=` (25 per page) and return `{ total, page, pageSize }`.
+
+| Endpoint                                                         | Permission           | Notes                                                                                                                             |
+| ---------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/schools/:schoolId/overview`                            | `report.view`        | Counts, waiting requests, attendance over the last 30 days, 5 latest audit entries (with `audit.view`)                            |
+| `GET /api/schools/:schoolId/users?q&role&status&page`            | `user.manage`        | People with a role in the school, their roles there, and `actions` (suspend, reactivate, remove)                                  |
+| `GET /api/users?q&role&status&page`                              | platform admin       | Every account                                                                                                                     |
+| `POST /api/users/:userId/suspend`                                | `user.suspend`       | `{ reason }` (3–500); ends all sessions; S11-2 rules; 30/minute; audited                                                          |
+| `POST /api/users/:userId/reactivate`                             | `user.suspend`       | 30/minute; audited                                                                                                                |
+| `POST /api/schools/:schoolId/users/:userId/remove-role`          | `user.manage`        | `{ role }`; S11-3 rules (`409` with a reason); `{ role, endedEnrollments }`; 30/minute; audited                                   |
+| `GET /api/schools/:schoolId/students?q&page`                     | `student.manage`     | Students with active classes and last-30-days attendance                                                                          |
+| `GET /api/schools/:schoolId/reports/attendance?from&to`          | `report.view`        | Up to 366 days: school totals, per class, 10 lowest student rates                                                                 |
+| `GET /api/schools/:schoolId/reports/attendance/export?from&to`   | `report.view`        | CSV (Class, Teacher, Student, Email, Present, Late, Absent, Excused, Attendance %); 20/minute; audited                            |
+| `GET /api/schools/:schoolId/reports/results?from&to`             | `report.view`        | Per class: graded items, average, students' averages (results visible in the period)                                              |
+| `GET /api/schools/:schoolId/reports/results/export?from&to`      | `report.view`        | CSV (Class, Teacher, Student, Email, Graded items, Marks, Out of, Average %); 20/minute; audited                                  |
+| `GET /api/classes/:classId/results/export`                       | class teacher, admin | CSV: one row per student, one column per item, average; 20/minute; audited                                                        |
+| `GET /api/schools/:schoolId/settings`                            | `settings.manage`    | `{ settings }`: name, code, status, timezone, defaultJoinRequiresApproval                                                         |
+| `PATCH /api/schools/:schoolId/settings`                          | `settings.manage`    | Any of `{ name, timezone, defaultJoinRequiresApproval }`; code and status are read-only; audited with before/after                |
+| `GET /api/audit-logs?schoolId&action&actor&from&to&before&limit` | `audit.view`         | `{ entries, nextCursor }`, newest first; `action` matches the start of the action; your schools only (all for the platform admin) |
+
+CSV downloads are `text/csv` with `Cache-Control: private, no-store`; cells that a spreadsheet would
+run as a formula get a leading apostrophe. `GET /api/me/access` memberships now include
+`defaultJoinRequiresApproval`.
