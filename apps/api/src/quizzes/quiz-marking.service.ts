@@ -2,6 +2,7 @@ import type { QuizAnswers } from '@dhiyora/types';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../auth/auth.types.js';
+import { DomainEvents } from '../events/domain-events.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { attemptDeadline, isOverdue, markAttempt } from './quiz-rules.js';
@@ -40,6 +41,7 @@ export class QuizMarkingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   /** The attempt with what marking needs, or null. */
@@ -56,7 +58,7 @@ export class QuizMarkingService {
     const { questionMarks, score } = markAttempt(questions.map(toMarkable), options.answers);
     const totalMarks = totalMarksOf(questions);
     const now = new Date();
-    return this.prisma.$transaction(async (tx) => {
+    const finished = await this.prisma.$transaction(async (tx) => {
       // Only if still in progress: a student's submit and the automatic submit cannot both count.
       const updated = await tx.quizAttempt.updateMany({
         where: { id: attempt.id, status: 'IN_PROGRESS' },
@@ -103,6 +105,19 @@ export class QuizMarkingService {
       );
       return true;
     });
+    if (finished) {
+      // AI-readiness decision 2: other modules (and later analytics) can react to completions.
+      this.events.publish('QuizCompleted', {
+        attemptId: attempt.id,
+        quizId: attempt.quizId,
+        classId: attempt.quiz.classId,
+        schoolId: attempt.schoolId,
+        studentId: attempt.studentId,
+        score,
+        automatic: options.actorId === null,
+      });
+    }
+    return finished;
   }
 
   /** S9-2: submits the saved answers of every matching attempt whose time has run out. */

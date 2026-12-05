@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AccessModule } from './access/access.module.js';
 import { PermissionsGuard } from './access/permissions.guard.js';
 import { AccessRequestsModule } from './access-requests/access-requests.module.js';
+import { AttendanceModule } from './attendance/attendance.module.js';
 import { AssignmentsModule } from './assignments/assignments.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -12,9 +13,12 @@ import { ClassesModule } from './classes/classes.module.js';
 import { CsrfGuard } from './auth/csrf.guard.js';
 import { SessionGuard } from './auth/session.guard.js';
 import { validateEnv } from './config/env.js';
+import { EventsModule } from './events/domain-events.js';
 import { HealthModule } from './health/health.module.js';
 import { InvitationsModule } from './invitations/invitations.module.js';
+import { JobsModule } from './jobs/jobs.service.js';
 import { MaterialsModule } from './materials/materials.module.js';
+import { NotificationsModule } from './notifications/notifications.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { SchoolsModule } from './schools/schools.module.js';
@@ -34,6 +38,8 @@ import { ResultsModule } from './results/results.module.js';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
     PrismaModule,
     AuditModule,
+    EventsModule,
+    JobsModule,
     StorageModule,
     AuthModule,
     AccessModule,
@@ -47,6 +53,8 @@ import { ResultsModule } from './results/results.module.js';
     AssignmentsModule,
     QuizzesModule,
     ResultsModule,
+    AttendanceModule,
+    NotificationsModule,
   ],
   providers: [
     // Global guards run in this order: rate limit → CSRF → session → permissions.

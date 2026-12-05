@@ -30,6 +30,16 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      # Background jobs (Sprint 10): notifications and the sweep run on Redis with BullMQ.
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
 
     env:
       CI: true
@@ -39,6 +49,7 @@ jobs:
       WEB_ORIGIN: http://localhost:3000
       DATABASE_URL: postgresql://dhiyora:dhiyora_ci_password@localhost:5432/dhiyora_test
       TEST_DATABASE_URL: postgresql://dhiyora:dhiyora_ci_password@localhost:5432/dhiyora_test
+      REDIS_URL: redis://localhost:6379
       TURBO_TELEMETRY_DISABLED: 1
 
     steps:

@@ -27,6 +27,7 @@ import {
 import { can, hasSchoolRole } from '../access/permissions.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../auth/auth.types.js';
+import { DomainEvents } from '../events/domain-events.js';
 import { ClassAccessService, type ClassWithRelations } from '../classes/class-access.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -80,6 +81,7 @@ export class AssignmentsService {
     private readonly access: ClassAccessService,
     private readonly storage: FileStorage,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   // ── Viewing ──────────────────────────────────────────────────────────
@@ -546,6 +548,14 @@ export class AssignmentsService {
         tx,
       );
     });
+    // After the commit: students are notified in a background job (S10-6, S10-7).
+    if (status === 'PUBLISHED') {
+      this.events.publish('AssignmentPublished', {
+        assignmentId,
+        classId: klass.id,
+        schoolId: klass.schoolId,
+      });
+    }
   }
 
   /** Submission counts per assignment, and active students per class. */

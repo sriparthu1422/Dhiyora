@@ -18,6 +18,7 @@ import {
 } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../auth/auth.types.js';
+import { DomainEvents } from '../events/domain-events.js';
 import { ClassAccessService } from '../classes/class-access.service.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -66,6 +67,7 @@ export class SubmissionsService {
     private readonly assignments: AssignmentsService,
     private readonly storage: FileStorage,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   // ── Student: hand in ─────────────────────────────────────────────────
@@ -362,6 +364,16 @@ export class SubmissionsService {
         tx,
       );
     });
+    if (returning) {
+      this.events.publish('AssignmentReturned', {
+        submissionId: current.id,
+        assignmentId: assignment.id,
+        classId: klass.id,
+        schoolId: klass.schoolId,
+        studentId: current.studentId,
+        returnedAt: now.toISOString(),
+      });
+    }
     return this.toDetail(klass.id, await this.findSubmission(assignment.id, current.id));
   }
 
