@@ -22,7 +22,8 @@
     "db:generate": "pnpm --filter @dhiyora/api db:generate",
     "db:migrate": "pnpm --filter @dhiyora/api db:migrate",
     "db:migrate:deploy": "pnpm --filter @dhiyora/api db:migrate:deploy",
-    "db:seed": "pnpm --filter @dhiyora/api db:seed"
+    "db:seed": "pnpm --filter @dhiyora/api db:seed",
+    "db:backup-drill": "node scripts/backup-drill.mjs"
   },
   "devDependencies": {
     "prettier": "^3.10.1",

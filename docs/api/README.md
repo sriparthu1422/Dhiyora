@@ -10,7 +10,12 @@ Contracts are defined in `packages/types` and validated with schemas in `package
 - **CSRF:** every `POST`/`PUT`/`PATCH`/`DELETE` must send the `X-CSRF-Token` header matching the
   `dhiyora_csrf` cookie (get one from `GET /api/auth/csrf`). Requests from another `Origin` are rejected.
   Failures return `403`.
-- **Rate limits:** 300 requests/min per client; sign-in 10/min. Exceeding returns `429`.
+- **Rate limits:** `429` when exceeded.
+  - **Per client address:** every request (`RATE_LIMIT_PER_MINUTE`, default 300/min) and sign-in
+    (10/min). The address is the one that connected, unless `TRUST_PROXY` names a proxy (ADR 0014).
+  - **Per signed-in account:** the stricter limits listed with each route (joining by code, uploads,
+    exports, attendance, account actions, quiz answers, notifications), so people sharing one
+    address do not share them (ADR 0015).
 - **Errors:** `{ "statusCode": number, "message": string, "error"?: string }`.
 - Design: [ADR 0005](../decisions/0005-authentication-sessions-csrf.md).
 
@@ -25,12 +30,14 @@ Contracts are defined in `packages/types` and validated with schemas in `package
 {
   "status": "ok",
   "service": "dhiyora-api",
-  "checks": { "database": "up" },
+  "checks": { "database": "up", "redis": "up" },
   "timestamp": "2026-11-28T10:00:00.000Z"
 }
 ```
 
-Error details are logged server-side and never returned. Contract: `HealthResponse`.
+`redis` (Sprint 10) is the background-job store; while it is down the API still serves requests and
+notifications wait. Error details are logged server-side and never returned. Contract:
+`HealthResponse`.
 
 ## Authentication
 
@@ -239,3 +246,64 @@ never receive correct answers before the quiz closes.
 | ----------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `GET /api/classes/:classId/results` | class teacher, admin | `{ class, items, rows }`: published assignments and quizzes × students; returned marks and best quiz scores |
 | `GET /api/me/results`               | student              | `{ classes }`: your returned assignment marks and best quiz scores per active class                         |
+
+## Attendance (Sprint 10)
+
+Dates are `YYYY-MM-DD` in the school's time zone (`School.timezone`, default `Asia/Kolkata`). Future
+dates are rejected (`400`). Anyone outside the class or school gets `404`; archived classes are
+read-only (`409`).
+
+| Endpoint                                               | Who                         | Notes                                                                                                                       |
+| ------------------------------------------------------ | --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/classes/:classId/attendance?date=`           | class teacher, admin (view) | Marking sheet for a day (default today): `{ class, date, today, timezone, marked, updatedAt, canMark, rows }`               |
+| `PUT /api/classes/:classId/attendance/:date`           | class teacher               | `{ records: [{ studentId, status, note? }] }` for current students; returns the sheet; 60/minute; audited with before/after |
+| `GET /api/classes/:classId/attendance/summary?from&to` | class teacher, admin        | Totals and rate per student over at most 366 days; `daysMarked`                                                             |
+| `GET /api/classes/:classId/attendance/export?from&to`  | class teacher               | `text/csv` download (Date, Student, Email, Status, Note), formula-safe; 20/minute; audited                                  |
+| `GET /api/me/attendance`                               | student                     | `{ classes }`: your own records (newest first) and totals per active class                                                  |
+
+Statuses: `PRESENT`, `ABSENT`, `LATE`, `EXCUSED`. Rate = (present + late) ÷ (present + late +
+absent); excused days are left out.
+
+## Notifications (Sprint 10)
+
+Your own in-app notifications only; another user's notification is `404`. They are sent by
+background jobs (BullMQ on Redis) after the change is saved: assignment published, assignment due
+within 24 hours (students who have not handed in), quiz published, work returned.
+
+| Endpoint                              | Notes                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /api/notifications?before&limit` | `{ notifications, nextCursor, unreadCount }`, newest first; `limit` 1–50 (default 20) |
+| `GET /api/notifications/unread-count` | `{ count }` (the bell polls it every 60 seconds)                                      |
+| `POST /api/notifications/:id/read`    | `{ notification }`; marking again keeps the first read time; 120/minute               |
+| `POST /api/notifications/read-all`    | `{ updated }`; 120/minute                                                             |
+
+Each notification has `type`, `title`, `message`, `link` (a student page), `dueAt`, `createdAt` and
+`readAt`; the text is built on the server.
+
+## Admin dashboard (Sprint 11)
+
+Administrators only (ADR 0013). Routes under `/schools/:schoolId` need the permission in that school
+(`403` otherwise); a person or audit entry outside your schools is `404`. Lists page with
+`?page=` (25 per page) and return `{ total, page, pageSize }`.
+
+| Endpoint                                                         | Permission           | Notes                                                                                                                             |
+| ---------------------------------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/schools/:schoolId/overview`                            | `report.view`        | Counts, waiting requests, attendance over the last 30 days, 5 latest audit entries (with `audit.view`)                            |
+| `GET /api/schools/:schoolId/users?q&role&status&page`            | `user.manage`        | People with a role in the school, their roles there, and `actions` (suspend, reactivate, remove)                                  |
+| `GET /api/users?q&role&status&page`                              | platform admin       | Every account                                                                                                                     |
+| `POST /api/users/:userId/suspend`                                | `user.suspend`       | `{ reason }` (3–500); ends all sessions; S11-2 rules; 30/minute; audited                                                          |
+| `POST /api/users/:userId/reactivate`                             | `user.suspend`       | 30/minute; audited                                                                                                                |
+| `POST /api/schools/:schoolId/users/:userId/remove-role`          | `user.manage`        | `{ role }`; S11-3 rules (`409` with a reason); `{ role, endedEnrollments }`; 30/minute; audited                                   |
+| `GET /api/schools/:schoolId/students?q&page`                     | `student.manage`     | Students with active classes and last-30-days attendance                                                                          |
+| `GET /api/schools/:schoolId/reports/attendance?from&to`          | `report.view`        | Up to 366 days: school totals, per class, 10 lowest student rates                                                                 |
+| `GET /api/schools/:schoolId/reports/attendance/export?from&to`   | `report.view`        | CSV (Class, Teacher, Student, Email, Present, Late, Absent, Excused, Attendance %); 20/minute; audited                            |
+| `GET /api/schools/:schoolId/reports/results?from&to`             | `report.view`        | Per class: graded items, average, students' averages (results visible in the period)                                              |
+| `GET /api/schools/:schoolId/reports/results/export?from&to`      | `report.view`        | CSV (Class, Teacher, Student, Email, Graded items, Marks, Out of, Average %); 20/minute; audited                                  |
+| `GET /api/classes/:classId/results/export`                       | class teacher, admin | CSV: one row per student, one column per item, average; 20/minute; audited                                                        |
+| `GET /api/schools/:schoolId/settings`                            | `settings.manage`    | `{ settings }`: name, code, status, timezone, defaultJoinRequiresApproval                                                         |
+| `PATCH /api/schools/:schoolId/settings`                          | `settings.manage`    | Any of `{ name, timezone, defaultJoinRequiresApproval }`; code and status are read-only; audited with before/after                |
+| `GET /api/audit-logs?schoolId&action&actor&from&to&before&limit` | `audit.view`         | `{ entries, nextCursor }`, newest first; `action` matches the start of the action; your schools only (all for the platform admin) |
+
+CSV downloads are `text/csv` with `Cache-Control: private, no-store`; cells that a spreadsheet would
+run as a formula get a leading apostrophe. `GET /api/me/access` memberships now include
+`defaultJoinRequiresApproval`.

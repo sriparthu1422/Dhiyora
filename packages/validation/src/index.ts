@@ -93,3 +93,40 @@ export {
   STUDENT_ANSWER_MAX_LENGTH,
   updateQuizSchema,
 } from './quizzes.js';
+export {
+  addDays,
+  ATTENDANCE_MAX_RANGE_DAYS,
+  ATTENDANCE_MAX_RECORDS,
+  ATTENDANCE_NOTE_MAX_LENGTH,
+  ATTENDANCE_STATUSES,
+  attendanceNoteSchema,
+  attendanceRangeSchema,
+  attendanceStatusSchema,
+  calendarDateSchema,
+  daysInRange,
+  parseCalendarDate,
+  saveAttendanceSchema,
+  summariseAttendance,
+  todayIn,
+} from './attendance.js';
+export {
+  NOTIFICATIONS_MAX_PAGE_SIZE,
+  NOTIFICATIONS_PAGE_SIZE,
+  notificationsQuerySchema,
+} from './notifications.js';
+export {
+  ADMIN_PAGE_SIZE,
+  adminStudentsQuerySchema,
+  adminUsersQuerySchema,
+  AUDIT_ACTION_GROUPS,
+  AUDIT_MAX_PAGE_SIZE,
+  AUDIT_PAGE_SIZE,
+  auditLogQuerySchema,
+  isValidTimezone,
+  removeRoleSchema,
+  schoolSettingsFormSchema,
+  SUSPEND_REASON_MAX_LENGTH,
+  suspendUserSchema,
+  timezoneSchema,
+  updateSchoolSettingsSchema,
+} from './admin.js';

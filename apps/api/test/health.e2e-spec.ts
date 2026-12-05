@@ -19,12 +19,12 @@ describe('GET /api/health (integration, real PostgreSQL)', () => {
     await app.close();
   });
 
-  it('returns 200 with database up and a valid contract', async () => {
+  it('returns 200 with the database and Redis up and a valid contract', async () => {
     const response = await request(app.getHttpServer()).get('/api/health').expect(200);
     expect(healthResponseSchema.parse(response.body)).toMatchObject({
       status: 'ok',
       service: 'dhiyora-api',
-      checks: { database: 'up' },
+      checks: { database: 'up', redis: 'up' },
     });
   });
 

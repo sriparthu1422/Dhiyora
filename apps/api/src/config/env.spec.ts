@@ -15,9 +15,37 @@ describe('validateEnv', () => {
       GOOGLE_CLIENT_ID: base.GOOGLE_CLIENT_ID,
       SESSION_TTL_HOURS: 168,
       AUTH_TEST_MODE: false,
+      RATE_LIMIT_PER_MINUTE: 300,
+      TRUST_PROXY: false,
       STORAGE_DRIVER: 'local',
       LOCAL_STORAGE_DIR: '.storage',
+      REDIS_URL: 'redis://localhost:6379',
     });
+  });
+
+  it('accepts redis:// and rediss:// URLs only for REDIS_URL (S10-7)', () => {
+    expect(validateEnv({ ...base, REDIS_URL: 'rediss://cache.example:6380' }).REDIS_URL).toBe(
+      'rediss://cache.example:6380',
+    );
+    expect(() => validateEnv({ ...base, REDIS_URL: 'http://localhost:6379' })).toThrow(/REDIS_URL/);
+  });
+
+  it('takes the default rate limit from RATE_LIMIT_PER_MINUTE within sensible bounds', () => {
+    expect(validateEnv({ ...base, RATE_LIMIT_PER_MINUTE: '5000' }).RATE_LIMIT_PER_MINUTE).toBe(
+      5000,
+    );
+    expect(() => validateEnv({ ...base, RATE_LIMIT_PER_MINUTE: '0' })).toThrow();
+    expect(() => validateEnv({ ...base, RATE_LIMIT_PER_MINUTE: 'lots' })).toThrow();
+  });
+
+  it('trusts no proxy unless TRUST_PROXY names one, and refuses trusting everyone', () => {
+    expect(validateEnv({ ...base, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+    expect(validateEnv({ ...base, TRUST_PROXY: 'loopback,10.0.0.0/8' }).TRUST_PROXY).toEqual([
+      'loopback',
+      '10.0.0.0/8',
+    ]);
+    expect(() => validateEnv({ ...base, TRUST_PROXY: 'true' })).toThrow(/TRUST_PROXY/);
+    expect(() => validateEnv({ ...base, TRUST_PROXY: 'my-proxy' })).toThrow(/TRUST_PROXY/);
   });
 
   it('coerces API_PORT from a string', () => {

@@ -91,6 +91,7 @@ erDiagram
 | Quiz attempts numbered uniquely per student                         | Unique `(quizId, studentId, attemptNumber)`                              |
 | One quiz attempt in progress per student (Sprint 9)                 | Partial unique index `QuizAttempt_one_in_progress_key`                   |
 | One attendance record per student, class and date                   | Unique `(classId, studentId, date)`                                      |
+| One notification per user and subject (Sprint 10)                   | Unique `(userId, dedupeKey)`                                             |
 | Records cannot link across schools                                  | Composite foreign keys including `schoolId` (ADR 0004)                   |
 | Graded work and history cannot be deleted by accident               | `ON DELETE RESTRICT` on classes, assignments, quizzes, attempts, results |
 | Sessions and Google links go with their user                        | `ON DELETE CASCADE`                                                      |
@@ -102,6 +103,22 @@ the teacher returns graded work (ADR 0010). Correct quiz answers are stored in
 `Question.correctAnswer` and are never sent to students before the quiz closes (enforced by the API,
 ADR 0011). Sprint 9 writes a `Result` row for every graded quiz attempt; the best one counts, and
 `QuizAttempt.questionMarks` keeps the marks per question, including teacher changes to short answers.
+
+Sprint 10 (ADR 0012) adds `School.timezone` (IANA name, default `Asia/Kolkata`): attendance dates
+are calendar days in the school's time zone. `Notification.dedupeKey` names what a notification is
+about (e.g. `assignment.published:<id>`), so retried background jobs never send it twice. Indexes
+`Attendance(classId, date)` and `Notification(userId, createdAt)` serve a class's day and a user's
+newest notifications.
+
+Sprint 11 (ADR 0013) adds `School.defaultJoinRequiresApproval` (default `true`), the starting
+choice for "approve students before they join" when a class is created, and the index
+`AuditLog(createdAt)` for the platform-wide audit log, newest first.
+
+Sprint 12 (ADR 0015) gives `User.name`, `School.name`, `Class.name` and `Subject.name` the built-in
+ICU root collation `und-x-icu`, so names sort alphabetically whatever their case, the same on every
+server. It is deterministic: equality, unique constraints and searches are unchanged. Prisma does not
+track column collations, so `schema.prisma` does not show it. Backups are tested with
+`pnpm db:backup-drill` ([procedure](../testing/backup-and-restore.md)).
 
 ## Roles and permissions
 

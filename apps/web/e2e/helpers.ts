@@ -84,3 +84,32 @@ export async function classWithStudent(browser: Browser) {
   await expect(teacher.page.getByTestId('join-request')).toHaveCount(0);
   return { teacher, student, studentIdentity, className, classUrl };
 }
+
+/**
+ * Like `classWithStudent`, but the student is invited by email and accepts, without a class code.
+ * Joining by code is limited to 10 a minute per address (it guards against guessing codes), and
+ * every test browser shares one address, so journeys that don't test joining use this instead.
+ */
+export async function classWithInvitedStudent(browser: Browser) {
+  const { teacherEmail, school } = fixtures();
+  const className = `Geography ${randomUUID().slice(0, 6)}`;
+  const teacher = await browserAs(browser, { email: teacherEmail, name: 'E2E Teacher' });
+  const created = await apiPost(teacher.page, `/schools/${school.id}/classes`, {
+    name: className,
+  });
+  expect(created.status()).toBe(201);
+  const { class: klass } = (await created.json()) as { class: { id: string } };
+
+  const studentIdentity = testIdentity('student');
+  const invited = await apiPost(teacher.page, `/classes/${klass.id}/invitations`, {
+    email: studentIdentity.email,
+  });
+  expect(invited.status()).toBe(201);
+  const student = await browserAs(browser, studentIdentity);
+  const mine = (await (await student.page.request.get('/api/me/invitations')).json()) as {
+    invitations: { id: string }[];
+  };
+  const accepted = await apiPost(student.page, `/me/invitations/${mine.invitations[0]!.id}/accept`);
+  expect(accepted.status()).toBe(204);
+  return { teacher, student, studentIdentity, className, classUrl: `/teacher/classes/${klass.id}` };
+}

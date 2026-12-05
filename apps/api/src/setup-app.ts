@@ -1,14 +1,18 @@
+import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import type { Env } from './config/env.js';
 
 /** Global HTTP configuration shared by the running server and the integration tests. */
 export function setupApp(app: NestExpressApplication): void {
   // All routes live under /api so the web app can forward /api/* without rewriting paths.
   app.setGlobalPrefix('api');
-  // Requests arrive through the Next.js server on the same machine: trust its X-Forwarded-For
-  // so rate limits and session records use the real client IP.
-  app.set('trust proxy', 'loopback');
+  // Who may say which address a request came from (X-Forwarded-For): nobody, unless TRUST_PROXY
+  // names a proxy that writes the header itself. The Next.js /api forwarding passes on the
+  // browser's own header, so trusting it would let any client choose its address.
+  const config = app.get<ConfigService<Env, true>>(ConfigService);
+  app.set('trust proxy', config.get('TRUST_PROXY', { infer: true }));
   app.use(helmet());
   app.use(cookieParser());
   app.enableShutdownHooks();

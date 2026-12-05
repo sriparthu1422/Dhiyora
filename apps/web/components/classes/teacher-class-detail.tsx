@@ -66,6 +66,7 @@ import {
   updateClass,
 } from '@/lib/api/classes';
 import { ClassAssignmentsTab } from '../assignments/teacher-assignments';
+import { ClassAttendance } from '../attendance/attendance';
 import { ClassQuizzesTab } from '../quizzes/teacher-quizzes';
 import { ClassResultsTable } from '../results/results';
 import { ClassMaterialsCard } from '../materials/materials';
@@ -79,6 +80,7 @@ const TABS = [
   'materials',
   'assignments',
   'quizzes',
+  'attendance',
   'results',
 ] as const;
 
@@ -139,7 +141,7 @@ export function TeacherClassDetail({
       />
       {canTeach ? (
         <Tabs defaultValue={TABS.find((t) => t === initialTab) ?? 'overview'} className="gap-4">
-          {/* Eight tabs: on phones the row scrolls sideways instead of running off the screen. */}
+          {/* Nine tabs: on phones the row scrolls sideways instead of running off the screen. */}
           <TabsList className="max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="students">Students ({data.manage!.counts.students})</TabsTrigger>
@@ -148,6 +150,7 @@ export function TeacherClassDetail({
             <TabsTrigger value="materials">Materials</TabsTrigger>
             <TabsTrigger value="assignments">Assignments</TabsTrigger>
             <TabsTrigger value="quizzes">Quizzes</TabsTrigger>
+            <TabsTrigger value="attendance">Attendance</TabsTrigger>
             <TabsTrigger value="results">Results</TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="space-y-4">
@@ -170,6 +173,9 @@ export function TeacherClassDetail({
           </TabsContent>
           <TabsContent value="quizzes">
             <ClassQuizzesTab klass={data} />
+          </TabsContent>
+          <TabsContent value="attendance">
+            <ClassAttendance classId={data.id} canExport />
           </TabsContent>
           <TabsContent value="results">
             <ClassResultsTable classId={data.id} />
@@ -845,6 +851,7 @@ function SubjectRow({ klass, subject }: { klass: ClassDetail; subject: SubjectSu
   const refresh = useRefreshClass(klass.id);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(subject.name);
+  const [confirming, setConfirming] = useState(false);
   const rename = useMutation({
     mutationFn: () => renameSubject(klass.id, subject.id, name),
     onSuccess: async () => {
@@ -856,6 +863,7 @@ function SubjectRow({ klass, subject }: { klass: ClassDetail; subject: SubjectSu
   const remove = useMutation({
     mutationFn: () => removeSubject(klass.id, subject.id),
     onSuccess: async () => {
+      setConfirming(false);
       toast.success(`Subject “${subject.name}” removed`);
       await refresh();
     },
@@ -909,8 +917,7 @@ function SubjectRow({ klass, subject }: { klass: ClassDetail; subject: SubjectSu
             <Button
               variant="ghost"
               size="sm"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate()}
+              onClick={() => setConfirming(true)}
               aria-label={`Remove subject ${subject.name}`}
             >
               Remove
@@ -918,7 +925,34 @@ function SubjectRow({ klass, subject }: { klass: ClassDetail; subject: SubjectSu
           </div>
         )}
       </div>
-      <ActionError error={rename.error ?? remove.error} />
+      <ActionError error={rename.error} />
+      <Modal
+        open={confirming}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirming(false);
+            remove.reset();
+          }
+        }}
+        title={`Remove the subject “${subject.name}”?`}
+        description="Materials, assignments and quizzes in this subject stay in the class, without a subject."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => remove.mutate()}
+              disabled={remove.isPending}
+            >
+              {remove.isPending ? 'Removing…' : 'Remove subject'}
+            </Button>
+          </>
+        }
+      >
+        <ActionError error={remove.error} />
+      </Modal>
     </li>
   );
 }

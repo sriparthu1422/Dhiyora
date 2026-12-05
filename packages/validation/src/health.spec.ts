@@ -5,12 +5,18 @@ describe('healthResponseSchema', () => {
   const valid = {
     status: 'ok',
     service: 'dhiyora-api',
-    checks: { database: 'up' },
+    checks: { database: 'up', redis: 'up' },
     timestamp: '2026-11-28T10:00:00.000Z',
   };
 
   it('accepts a valid health response', () => {
     expect(healthResponseSchema.parse(valid)).toEqual(valid);
+  });
+
+  it('requires the Redis check', () => {
+    expect(healthResponseSchema.safeParse({ ...valid, checks: { database: 'up' } }).success).toBe(
+      false,
+    );
   });
 
   it('rejects an unknown status', () => {

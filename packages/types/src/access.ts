@@ -19,6 +19,8 @@ export interface Membership {
   schoolName: string | null;
   roles: RoleName[];
   permissions: string[];
+  /** S11-5: whether new classes in this school start with join approval on (null platform-wide). */
+  defaultJoinRequiresApproval: boolean | null;
 }
 
 /** GET /api/me/access */

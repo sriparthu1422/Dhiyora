@@ -6,7 +6,24 @@ import {
   GoogleIdentityVerifier,
   type VerifiedGoogleIdentity,
 } from '../src/auth/google-identity.verifier.js';
+import { DomainEvents } from '../src/events/domain-events.js';
+import { JobsService } from '../src/jobs/jobs.service.js';
 import { setupApp } from '../src/setup-app.js';
+
+/** Test apps that are running, so a database reset can wait for their background work. */
+const runningApps = new Set<NestExpressApplication>();
+
+/**
+ * Waits until every running test app has finished its domain events and queued jobs. A job left
+ * over from the previous test (e.g. sending notifications) must not write while the tables are
+ * being emptied: the two would deadlock.
+ */
+export async function drainBackgroundWork(): Promise<void> {
+  for (const app of runningApps) {
+    await app.get(DomainEvents).settled();
+    await app.get(JobsService).idle();
+  }
+}
 
 /** Test double: accepts only credentials registered with `register()`. No calls to Google. */
 export class FakeGoogleVerifier extends GoogleIdentityVerifier {
@@ -42,5 +59,11 @@ export async function createTestApp(
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   setupApp(app);
   await app.init();
+  runningApps.add(app);
+  const close = app.close.bind(app);
+  app.close = async () => {
+    runningApps.delete(app);
+    await close();
+  };
   return { app, google };
 }

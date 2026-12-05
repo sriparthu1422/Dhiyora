@@ -7,6 +7,7 @@ export const healthResponseSchema = z.object({
   service: z.literal('dhiyora-api'),
   checks: z.object({
     database: z.enum(['up', 'down']),
+    redis: z.enum(['up', 'down']),
   }),
   timestamp: z.iso.datetime(),
 }) satisfies z.ZodType<HealthResponse>;

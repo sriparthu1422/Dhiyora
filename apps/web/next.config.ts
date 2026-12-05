@@ -11,6 +11,30 @@ if (existsSync(rootEnv)) {
 // Server-side only. The browser always calls same-origin /api/*, which Next.js forwards to NestJS.
 const apiUrl = process.env.API_URL ?? 'http://localhost:4000';
 
+/**
+ * Browser security headers for every page (S12-5, ADR 0015). The API sends its own (helmet), so
+ * /api is left out. A strict script policy (CSP with nonces) needs every page rendered per request
+ * and is planned for Sprint 21; this policy only stops framing, plugins and foreign <base> and form
+ * targets, which affects no script. HSTS is set at the edge in production (Sprint 23).
+ */
+const securityHeaders = [
+  {
+    key: 'Content-Security-Policy',
+    value: "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+  },
+  // Older browsers that ignore frame-ancestors.
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  // Layer 1 needs no camera, microphone or screen; Layer 2 (Sprint 14) allows them for this site.
+  {
+    key: 'Permissions-Policy',
+    value: 'camera=(), microphone=(), display-capture=(), geolocation=(), payment=(), usb=()',
+  },
+  // Google sign-in opens a popup that must be able to report back to this page.
+  { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },
+];
+
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
@@ -33,6 +57,9 @@ const nextConfig: NextConfig = {
         as: '*.css',
       },
     },
+  },
+  headers() {
+    return Promise.resolve([{ source: '/((?!api/).*)', headers: securityHeaders }]);
   },
   rewrites() {
     return [{ source: '/api/:path*', destination: `${apiUrl}/api/:path*` }];

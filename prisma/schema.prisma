@@ -245,13 +245,17 @@ model UserRole {
 
 /// Institution (tenant).
 model School {
-  id        String       @id @default(cuid())
-  name      String
+  id                          String       @id @default(cuid())
+  name                        String
   /// Short unique code, e.g. `greenfield-high`.
-  code      String       @unique
-  status    SchoolStatus @default(ACTIVE)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  code                        String       @unique
+  status                      SchoolStatus @default(ACTIVE)
+  /// IANA time zone (S10-3): attendance dates and "today" are in the school's local time.
+  timezone                    String       @default("Asia/Kolkata")
+  /// S11-5: whether a new class starts with "approve students before they join" switched on.
+  defaultJoinRequiresApproval Boolean      @default(true)
+  createdAt                   DateTime     @default(now())
+  updatedAt                   DateTime     @updatedAt
 
   userRoles      UserRole[]
   teachers       TeacherProfile[]
@@ -639,6 +643,7 @@ model Attendance {
   markedBy User           @relation("AttendanceMarkedBy", fields: [markedById], references: [id], onDelete: Restrict)
 
   @@unique([classId, studentId, date])
+  @@index([classId, date])
   @@index([schoolId])
   @@index([studentId])
 }
@@ -650,13 +655,17 @@ model Notification {
   schoolId  String?
   type      NotificationType
   payload   Json             @default("{}")
+  /// What the notification is about (e.g. `assignment.published:<id>`): one per user (S10-7).
+  dedupeKey String?
   readAt    DateTime?
   createdAt DateTime         @default(now())
 
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
 
+  @@unique([userId, dedupeKey])
   @@index([userId, readAt])
+  @@index([userId, createdAt])
 }
 
 /// History of important activity (sensitive administrative changes).
@@ -677,6 +686,8 @@ model AuditLog {
   school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
 
   @@index([schoolId, createdAt])
+  /// S11-6: the platform-wide audit log, newest first.
+  @@index([createdAt])
   @@index([actorId])
   @@index([entityType, entityId])
 }
