@@ -89,6 +89,7 @@ erDiagram
 | One submission per student per assignment                           | Unique `(assignmentId, studentId)`                                       |
 | A late hand-in stays marked late after grading (Sprint 8)           | `Submission.late`, set by the API from its own clock                     |
 | Quiz attempts numbered uniquely per student                         | Unique `(quizId, studentId, attemptNumber)`                              |
+| One quiz attempt in progress per student (Sprint 9)                 | Partial unique index `QuizAttempt_one_in_progress_key`                   |
 | One attendance record per student, class and date                   | Unique `(classId, studentId, date)`                                      |
 | Records cannot link across schools                                  | Composite foreign keys including `schoolId` (ADR 0004)                   |
 | Graded work and history cannot be deleted by accident               | `ON DELETE RESTRICT` on classes, assignments, quizzes, attempts, results |
@@ -98,7 +99,9 @@ erDiagram
 
 Marks use `DECIMAL(7,2)` so fractional marks are stored exactly. Sprint 8 writes a `Result` row when
 the teacher returns graded work (ADR 0010). Correct quiz answers are stored in
-`Question.correctAnswer` and must never be sent to students (enforced by the API in Sprint 9).
+`Question.correctAnswer` and are never sent to students before the quiz closes (enforced by the API,
+ADR 0011). Sprint 9 writes a `Result` row for every graded quiz attempt; the best one counts, and
+`QuizAttempt.questionMarks` keeps the marks per question, including teacher changes to short answers.
 
 ## Roles and permissions
 

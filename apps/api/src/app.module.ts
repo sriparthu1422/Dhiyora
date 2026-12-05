@@ -19,6 +19,8 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { ProfileModule } from './profile/profile.module.js';
 import { SchoolsModule } from './schools/schools.module.js';
 import { StorageModule } from './storage/storage.module.js';
+import { QuizzesModule } from './quizzes/quizzes.module.js';
+import { ResultsModule } from './results/results.module.js';
 
 @Module({
   imports: [
@@ -43,6 +45,8 @@ import { StorageModule } from './storage/storage.module.js';
     ClassesModule,
     MaterialsModule,
     AssignmentsModule,
+    QuizzesModule,
+    ResultsModule,
   ],
   providers: [
     // Global guards run in this order: rate limit → CSRF → session → permissions.
