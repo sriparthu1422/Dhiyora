@@ -11,3 +11,4 @@
 | [0007](0007-design-system.md)                    | Design system: palette, components and dashboards | Accepted (owner-approved) |
 | [0008](0008-school-and-class-management.md)      | School and class management                       | Accepted (owner-approved) |
 | [0009](0009-study-materials-and-file-storage.md) | Study materials and file storage                  | Accepted (owner-approved) |
+| [0010](0010-assignments-and-submissions.md)      | Assignments and submissions                       | Accepted (owner-approved) |

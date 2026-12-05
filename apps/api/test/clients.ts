@@ -30,6 +30,7 @@ export async function signIn(
         .send(body ?? {}),
     patch: (path: string, body: object) =>
       agent.patch(`/api${path}`).set(CSRF_HEADER, csrf).send(body),
+    put: (path: string, body: object) => agent.put(`/api${path}`).set(CSRF_HEADER, csrf).send(body),
     delete: (path: string) => agent.delete(`/api${path}`).set(CSRF_HEADER, csrf),
     /** Multipart upload: text fields plus one file in the `file` field. */
     upload: (
@@ -41,6 +42,24 @@ export async function signIn(
       for (const [key, value] of Object.entries(fields)) req = req.field(key, value);
       if (file) {
         req = req.attach('file', file.content, {
+          filename: file.name,
+          contentType: file.contentType ?? 'application/octet-stream',
+        });
+      }
+      return req;
+    },
+    /** Multipart upload: text fields (repeated when an array) plus files in the `files` field. */
+    uploadMany: (
+      path: string,
+      fields: Record<string, string | string[]>,
+      files: { content: Buffer; name: string; contentType?: string }[] = [],
+    ) => {
+      let req = agent.post(`/api${path}`).set(CSRF_HEADER, csrf);
+      for (const [key, value] of Object.entries(fields)) {
+        for (const item of Array.isArray(value) ? value : [value]) req = req.field(key, item);
+      }
+      for (const file of files) {
+        req = req.attach('files', file.content, {
           filename: file.name,
           contentType: file.contentType ?? 'application/octet-stream',
         });

@@ -45,3 +45,24 @@ export {
   uploadMaterialFieldsSchema,
 } from './materials.js';
 export type { MaterialFileType } from './materials.js';
+export {
+  ASSIGNMENT_ACCEPT,
+  ASSIGNMENT_FILE_TYPES,
+  ASSIGNMENT_FILE_TYPES_TEXT,
+  ASSIGNMENT_MAX_FILE_BYTES,
+  ASSIGNMENT_MAX_FILES,
+  ASSIGNMENT_MAX_MARKS_LIMIT,
+  assignmentFormSchema,
+  assignmentInstructionsSchema,
+  assignmentTitleSchema,
+  assignmentTypeForName,
+  checkAssignmentFile,
+  createAssignmentSchema,
+  gradeFormSchema,
+  gradeSubmissionSchema,
+  hasAtMostTwoDecimals,
+  maxMarksSchema,
+  submitAssignmentFieldsSchema,
+  textAnswerSchema,
+  updateAssignmentSchema,
+} from './assignments.js';
