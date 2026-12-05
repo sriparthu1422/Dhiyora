@@ -58,6 +58,6 @@
   Only the browser test run raises it, because every test browser shares 127.0.0.1; stricter route
   limits (sign-in, joining by code, uploads, exports) are unchanged.
 - The admin dashboard has no placeholder sections left, so the admin `[section]` route was removed.
-- **Open security finding (pre-existing, not changed here):** the web server forwards a client's own
-  `X-Forwarded-For` to the API, which trusts it from loopback, so a client can choose the address
-  used for rate limits and recorded with sessions and audit entries. To be decided by the owner.
+- **Security finding (pre-existing):** the web server forwards a client's own `X-Forwarded-For` to
+  the API, which trusted it from loopback, so a client could choose the address used for rate limits
+  and recorded with sessions and audit entries. Fixed in [ADR 0014](0014-trusted-client-address.md).

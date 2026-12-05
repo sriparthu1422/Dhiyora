@@ -16,6 +16,7 @@ describe('validateEnv', () => {
       SESSION_TTL_HOURS: 168,
       AUTH_TEST_MODE: false,
       RATE_LIMIT_PER_MINUTE: 300,
+      TRUST_PROXY: false,
       STORAGE_DRIVER: 'local',
       LOCAL_STORAGE_DIR: '.storage',
       REDIS_URL: 'redis://localhost:6379',
@@ -35,6 +36,16 @@ describe('validateEnv', () => {
     );
     expect(() => validateEnv({ ...base, RATE_LIMIT_PER_MINUTE: '0' })).toThrow();
     expect(() => validateEnv({ ...base, RATE_LIMIT_PER_MINUTE: 'lots' })).toThrow();
+  });
+
+  it('trusts no proxy unless TRUST_PROXY names one, and refuses trusting everyone', () => {
+    expect(validateEnv({ ...base, TRUST_PROXY: '1' }).TRUST_PROXY).toBe(1);
+    expect(validateEnv({ ...base, TRUST_PROXY: 'loopback,10.0.0.0/8' }).TRUST_PROXY).toEqual([
+      'loopback',
+      '10.0.0.0/8',
+    ]);
+    expect(() => validateEnv({ ...base, TRUST_PROXY: 'true' })).toThrow(/TRUST_PROXY/);
+    expect(() => validateEnv({ ...base, TRUST_PROXY: 'my-proxy' })).toThrow(/TRUST_PROXY/);
   });
 
   it('coerces API_PORT from a string', () => {
