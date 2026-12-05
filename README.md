@@ -19,7 +19,7 @@ apps/web             Next.js web application (Teacher, Student, Admin)
 apps/api             NestJS REST API (modular monolith)
 packages/types       Shared TypeScript types and API contracts
 packages/validation  Shared Zod schemas
-packages/ui          Dhiyora design system (Sprint 5)
+packages/ui          Dhiyora design system (shadcn/ui on Radix, Dhiyora theme)
 packages/config      Shared TypeScript and ESLint configuration
 prisma/              Prisma schema and migrations
 docs/                Architecture, database, API, testing and decision records
@@ -41,7 +41,8 @@ pnpm db:up                    # starts PostgreSQL and Redis in Docker
 pnpm dev                      # web on http://localhost:3000, API on http://localhost:4000/api
 ```
 
-Open http://localhost:3000 — the System status panel should show Web, API and Database as Connected.
+Open http://localhost:3000 and sign in with Google (set `GOOGLE_CLIENT_ID` in `.env` first).
+http://localhost:3000/status shows whether the web app, API and database are connected.
 
 ## Common commands
 

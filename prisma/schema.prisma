@@ -105,6 +105,20 @@ enum AttendanceStatus {
   EXCUSED
 }
 
+enum InvitationStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  REVOKED
+  EXPIRED
+}
+
+enum AccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum NotificationType {
   ASSIGNMENT_PUBLISHED
   ASSIGNMENT_DUE_SOON
@@ -140,6 +154,9 @@ model User {
   attendanceMarked Attendance[]      @relation("AttendanceMarkedBy")
   notifications    Notification[]
   auditLogs        AuditLog[]
+  invitationsSent  Invitation[]      @relation("InvitationInvitedBy")
+  accessRequests   AccessRequest[]   @relation("AccessRequestUser")
+  accessDecisions  AccessRequest[]   @relation("AccessRequestDecidedBy")
 }
 
 /// Google identity mapping. `providerSubject` is the Google subject ID (`sub`).
@@ -236,21 +253,23 @@ model School {
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
-  userRoles     UserRole[]
-  teachers      TeacherProfile[]
-  students      StudentProfile[]
-  classes       Class[]
-  subjects      Subject[]
-  enrollments   Enrollment[]
-  assignments   Assignment[]
-  submissions   Submission[]
-  quizzes       Quiz[]
-  quizAttempts  QuizAttempt[]
-  results       Result[]
-  files         File[]
-  attendance    Attendance[]
-  notifications Notification[]
-  auditLogs     AuditLog[]
+  userRoles      UserRole[]
+  teachers       TeacherProfile[]
+  students       StudentProfile[]
+  classes        Class[]
+  subjects       Subject[]
+  enrollments    Enrollment[]
+  assignments    Assignment[]
+  submissions    Submission[]
+  quizzes        Quiz[]
+  quizAttempts   QuizAttempt[]
+  results        Result[]
+  files          File[]
+  attendance     Attendance[]
+  notifications  Notification[]
+  auditLogs      AuditLog[]
+  invitations    Invitation[]
+  accessRequests AccessRequest[]
 }
 
 /// Teacher details within one school.
@@ -327,6 +346,7 @@ model Class {
   results     Result[]
   files       File[]
   attendance  Attendance[]
+  invitations Invitation[]
 
   @@unique([id, schoolId])
   @@index([schoolId])
@@ -346,6 +366,7 @@ model Subject {
 
   assignments Assignment[]
   quizzes     Quiz[]
+  files       File[]
 
   @@unique([classId, name])
   @@unique([id, schoolId])
@@ -373,6 +394,7 @@ model Enrollment {
   @@unique([classId, studentId])
   @@index([schoolId])
   @@index([studentId])
+  @@index([classId, status])
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -380,19 +402,21 @@ model Enrollment {
 // ─────────────────────────────────────────────────────────────
 
 model Assignment {
-  id           String           @id @default(cuid())
-  schoolId     String
-  classId      String
-  subjectId    String?
-  createdById  String
-  title        String
-  instructions String
-  dueAt        DateTime?
-  maxMarks     Decimal          @db.Decimal(7, 2)
-  status       AssignmentStatus @default(DRAFT)
-  publishedAt  DateTime?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  id                    String           @id @default(cuid())
+  schoolId              String
+  classId               String
+  subjectId             String?
+  createdById           String
+  title                 String
+  instructions          String
+  dueAt                 DateTime?
+  maxMarks              Decimal          @db.Decimal(7, 2)
+  /// S8-2: work handed in after dueAt is accepted (and marked late) unless this is off.
+  acceptLateSubmissions Boolean          @default(true)
+  status                AssignmentStatus @default(DRAFT)
+  publishedAt           DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
   school    School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   class     Class          @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
@@ -404,7 +428,7 @@ model Assignment {
 
   @@unique([id, schoolId])
   @@index([schoolId])
-  @@index([classId])
+  @@index([classId, status, dueAt])
 }
 
 /// A student's submission for an assignment (one per student per assignment).
@@ -414,6 +438,8 @@ model Submission {
   assignmentId String
   studentId    String
   status       SubmissionStatus
+  /// Handed in after the due date (kept when the status moves on to grading).
+  late         Boolean          @default(false)
   textAnswer   String?
   submittedAt  DateTime         @default(now())
   marks        Decimal?         @db.Decimal(7, 2)
@@ -435,6 +461,7 @@ model Submission {
   @@unique([id, schoolId])
   @@index([schoolId])
   @@index([studentId])
+  @@index([assignmentId, status])
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -469,7 +496,7 @@ model Quiz {
 
   @@unique([id, schoolId])
   @@index([schoolId])
-  @@index([classId])
+  @@index([classId, status])
 }
 
 model Question {
@@ -503,6 +530,9 @@ model QuizAttempt {
   submittedAt   DateTime?
   /// Saved answers keyed by question ID.
   answers       Json              @default("{}")
+  /// Marks per question, keyed by question ID: { marks, adjusted } (adjusted = changed by the
+  /// teacher, S9-1). Set when the attempt is marked.
+  questionMarks Json?
   score         Decimal?          @db.Decimal(7, 2)
   gradedAt      DateTime?
 
@@ -513,8 +543,11 @@ model QuizAttempt {
   result Result?
 
   @@unique([quizId, studentId, attemptNumber])
+  /// S9-3: one attempt in progress per student and quiz.
+  @@unique([quizId, studentId], map: "QuizAttempt_one_in_progress_key", where: raw("\"status\" = 'IN_PROGRESS'"))
   @@index([schoolId])
   @@index([studentId])
+  @@index([quizId, status])
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -561,7 +594,15 @@ model File {
   originalName String
   mimeType     String
   sizeBytes    Int
+  /// Study materials (Sprint 7): title shown to students, optional description and subject.
+  title        String?
+  description  String?
+  subjectId    String?
+  /// Whether students may download the file (S7-5). Viewing in the browser is always allowed.
+  downloadable Boolean        @default(true)
   createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @default(now()) @updatedAt
+  /// Soft delete (S7-6): the stored object is removed, the row stays for the audit history.
   deletedAt    DateTime?
 
   school     School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
@@ -569,9 +610,12 @@ model File {
   class      Class?      @relation(fields: [classId], references: [id], onDelete: Restrict)
   assignment Assignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
   submission Submission? @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  /// Removing a subject keeps its materials (they lose the subject label).
+  subject    Subject?    @relation(fields: [subjectId], references: [id], onDelete: SetNull)
 
   @@index([schoolId])
-  @@index([classId])
+  @@index([classId, purpose])
+  @@index([subjectId])
   @@index([assignmentId])
   @@index([submissionId])
 }
@@ -635,4 +679,55 @@ model AuditLog {
   @@index([schoolId, createdAt])
   @@index([actorId])
   @@index([entityType, entityId])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Access onboarding (Sprint 4 — approved by the owner, decision G9)
+// ─────────────────────────────────────────────────────────────
+
+/// Invitation to join a school with a role. Matched to the invitee by their Google-verified email
+/// when they sign in (no email is sent). Expires after 14 days by default.
+model Invitation {
+  id          String           @id @default(cuid())
+  schoolId    String
+  /// Stored lowercase.
+  email       String
+  role        RoleName
+  /// Set for student invitations to a class (Sprint 6). Accepting one grants the STUDENT role in the
+  /// school and an active enrollment in the class.
+  classId     String?
+  invitedById String
+  status      InvitationStatus @default(PENDING)
+  expiresAt   DateTime
+  respondedAt DateTime?
+  createdAt   DateTime         @default(now())
+
+  school    School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class     Class? @relation(fields: [classId], references: [id], onDelete: Restrict)
+  invitedBy User   @relation("InvitationInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@unique([schoolId, email, role], map: "Invitation_pending_school_role_key", where: raw("\"status\" = 'PENDING' AND \"classId\" IS NULL"))
+  @@unique([classId, email], map: "Invitation_pending_class_email_key", where: raw("\"status\" = 'PENDING' AND \"classId\" IS NOT NULL"))
+  @@index([email, status])
+  @@index([schoolId, status])
+}
+
+/// A signed-in user's request for a role in a school (teacher access), decided by a school admin.
+model AccessRequest {
+  id          String              @id @default(cuid())
+  userId      String
+  schoolId    String
+  role        RoleName
+  status      AccessRequestStatus @default(PENDING)
+  message     String?
+  decidedById String?
+  decidedAt   DateTime?
+  createdAt   DateTime            @default(now())
+
+  user      User   @relation("AccessRequestUser", fields: [userId], references: [id], onDelete: Restrict)
+  school    School @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  decidedBy User?  @relation("AccessRequestDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([userId, schoolId, role], map: "AccessRequest_pending_key", where: raw("\"status\" = 'PENDING'"))
+  @@index([schoolId, status])
 }

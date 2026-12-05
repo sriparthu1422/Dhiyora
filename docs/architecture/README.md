@@ -27,7 +27,7 @@ Browser ──► Next.js web (apps/web, :3000)
 | `@dhiyora/api`        | NestJS REST API; one Nest module per domain (`health`, later `auth`, `users`, `schools`, …) |
 | `@dhiyora/types`      | Shared TypeScript types and API contracts                                                   |
 | `@dhiyora/validation` | Shared Zod schemas (web forms and API input validation)                                     |
-| `@dhiyora/ui`         | Design system components (Sprint 5)                                                         |
+| `@dhiyora/ui`         | Design system — see [design-system.md](design-system.md)                                    |
 | `@dhiyora/config`     | Shared tsconfig and ESLint configuration                                                    |
 
 Shared packages are compiled to `dist/` (ESM + type declarations); Turborepo builds them before the apps.
@@ -38,3 +38,9 @@ Shared packages are compiled to `dist/` (ESM + type declarations); Turborepo bui
 - `PrismaModule` is global and provides the single `PrismaService`.
 - Configuration is validated at startup (`src/config/env.ts`); the API refuses to start on invalid values.
 - `setupApp()` holds global HTTP configuration shared by `main.ts` and the integration tests.
+
+## File storage
+
+Uploaded files (study materials from Sprint 7; assignment files and hand-ins from Sprint 8) are kept in private storage behind the `FileStorage`
+interface: a local folder in development and tests, Google Cloud Storage in production. Users get
+5-minute signed links after the API checks their access. See [file-storage.md](file-storage.md).

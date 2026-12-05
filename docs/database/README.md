@@ -30,13 +30,14 @@ they sign in with Google using that email (Sprint 3).
 
 ## Entities (Layer 1)
 
-| Area                | Entities                                                                   |
-| ------------------- | -------------------------------------------------------------------------- |
-| Identity and access | User, ExternalAccount, Session, Role, Permission, RolePermission, UserRole |
-| Schools and people  | School, TeacherProfile, StudentProfile                                     |
-| Classes             | Class, Subject, Enrollment                                                 |
-| Assessment          | Assignment, Submission, Quiz, Question, QuizAttempt, Result                |
-| Content and records | File, Attendance, Notification, AuditLog                                   |
+| Area                                  | Entities                                                                   |
+| ------------------------------------- | -------------------------------------------------------------------------- |
+| Identity and access                   | User, ExternalAccount, Session, Role, Permission, RolePermission, UserRole |
+| Schools and people                    | School, TeacherProfile, StudentProfile                                     |
+| Classes                               | Class, Subject, Enrollment                                                 |
+| Assessment                            | Assignment, Submission, Quiz, Question, QuizAttempt, Result                |
+| Content and records                   | File, Attendance, Notification, AuditLog                                   |
+| Onboarding (Sprint 4, owner-approved) | Invitation, AccessRequest                                                  |
 
 `RolePermission` and `UserRole` are the join tables for the plan's Role and Permission entities.
 
@@ -82,8 +83,13 @@ erDiagram
 | Unique user email, session token hash, class code, file storage key | Unique indexes                                                           |
 | A platform-wide role is assigned once per user                      | Partial unique index on `UserRole` where `schoolId` is null              |
 | One enrollment per student per class (no duplicates)                | Unique `(classId, studentId)`                                            |
+| A removed subject keeps its study materials (Sprint 7)              | `File.subjectId` `ON DELETE SET NULL`                                    |
+| Deleted materials stay for the audit history (Sprint 7)             | Soft delete: `File.deletedAt`; the stored object is removed              |
+| One pending invitation per class and email (Sprint 6)               | Partial unique index on `Invitation` where pending and `classId` is set  |
 | One submission per student per assignment                           | Unique `(assignmentId, studentId)`                                       |
+| A late hand-in stays marked late after grading (Sprint 8)           | `Submission.late`, set by the API from its own clock                     |
 | Quiz attempts numbered uniquely per student                         | Unique `(quizId, studentId, attemptNumber)`                              |
+| One quiz attempt in progress per student (Sprint 9)                 | Partial unique index `QuizAttempt_one_in_progress_key`                   |
 | One attendance record per student, class and date                   | Unique `(classId, studentId, date)`                                      |
 | Records cannot link across schools                                  | Composite foreign keys including `schoolId` (ADR 0004)                   |
 | Graded work and history cannot be deleted by accident               | `ON DELETE RESTRICT` on classes, assignments, quizzes, attempts, results |
@@ -91,8 +97,11 @@ erDiagram
 | Draft quiz questions go with their quiz                             | `ON DELETE CASCADE` (blocked once attempts exist)                        |
 | Audit history survives deletion of its actor                        | `ON DELETE SET NULL` on `AuditLog.actorId`                               |
 
-Marks use `DECIMAL(7,2)` so fractional marks are stored exactly. Correct quiz answers are stored in
-`Question.correctAnswer` and must never be sent to students (enforced by the API in Sprint 9).
+Marks use `DECIMAL(7,2)` so fractional marks are stored exactly. Sprint 8 writes a `Result` row when
+the teacher returns graded work (ADR 0010). Correct quiz answers are stored in
+`Question.correctAnswer` and are never sent to students before the quiz closes (enforced by the API,
+ADR 0011). Sprint 9 writes a `Result` row for every graded quiz attempt; the best one counts, and
+`QuizAttempt.questionMarks` keeps the marks per question, including teacher changes to short answers.
 
 ## Roles and permissions
 

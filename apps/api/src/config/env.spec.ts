@@ -1,7 +1,10 @@
 import { validateEnv } from './env.js';
 
 describe('validateEnv', () => {
-  const base = { DATABASE_URL: 'postgresql://user:pass@localhost:5432/db' };
+  const base = {
+    DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
+    GOOGLE_CLIENT_ID: '123456789012-abcdef123.apps.googleusercontent.com',
+  };
 
   it('applies defaults for optional values', () => {
     expect(validateEnv(base)).toEqual({
@@ -9,6 +12,11 @@ describe('validateEnv', () => {
       API_PORT: 4000,
       WEB_ORIGIN: 'http://localhost:3000',
       DATABASE_URL: base.DATABASE_URL,
+      GOOGLE_CLIENT_ID: base.GOOGLE_CLIENT_ID,
+      SESSION_TTL_HOURS: 168,
+      AUTH_TEST_MODE: false,
+      STORAGE_DRIVER: 'local',
+      LOCAL_STORAGE_DIR: '.storage',
     });
   });
 
@@ -17,14 +25,66 @@ describe('validateEnv', () => {
   });
 
   it('rejects a missing DATABASE_URL', () => {
-    expect(() => validateEnv({})).toThrow(/DATABASE_URL/);
+    expect(() => validateEnv({ GOOGLE_CLIENT_ID: base.GOOGLE_CLIENT_ID })).toThrow(/DATABASE_URL/);
   });
 
   it('rejects a non-PostgreSQL DATABASE_URL', () => {
-    expect(() => validateEnv({ DATABASE_URL: 'mysql://localhost/db' })).toThrow(/PostgreSQL/);
+    expect(() => validateEnv({ ...base, DATABASE_URL: 'mysql://localhost/db' })).toThrow(
+      /PostgreSQL/,
+    );
   });
 
   it('rejects an unknown NODE_ENV', () => {
     expect(() => validateEnv({ ...base, NODE_ENV: 'staging' })).toThrow(/NODE_ENV/);
+  });
+
+  it('rejects a missing or malformed GOOGLE_CLIENT_ID', () => {
+    expect(() => validateEnv({ DATABASE_URL: base.DATABASE_URL })).toThrow(/GOOGLE_CLIENT_ID/);
+    expect(() => validateEnv({ ...base, GOOGLE_CLIENT_ID: 'my-client' })).toThrow(
+      /GOOGLE_CLIENT_ID/,
+    );
+  });
+
+  it('parses AUTH_TEST_MODE from a string', () => {
+    expect(validateEnv({ ...base, AUTH_TEST_MODE: 'true' }).AUTH_TEST_MODE).toBe(true);
+    expect(validateEnv({ ...base, AUTH_TEST_MODE: 'false' }).AUTH_TEST_MODE).toBe(false);
+  });
+
+  it('refuses AUTH_TEST_MODE in production', () => {
+    expect(() => validateEnv({ ...base, NODE_ENV: 'production', AUTH_TEST_MODE: 'true' })).toThrow(
+      /AUTH_TEST_MODE must not be enabled in production/,
+    );
+  });
+
+  it('bounds SESSION_TTL_HOURS', () => {
+    expect(validateEnv({ ...base, SESSION_TTL_HOURS: '12' }).SESSION_TTL_HOURS).toBe(12);
+    expect(() => validateEnv({ ...base, SESSION_TTL_HOURS: '0' })).toThrow(/SESSION_TTL_HOURS/);
+  });
+
+  it('requires Google Cloud Storage in production and a bucket for the gcs driver (S7-1)', () => {
+    expect(() => validateEnv({ ...base, NODE_ENV: 'production' })).toThrow(
+      /STORAGE_DRIVER must be gcs in production/,
+    );
+    expect(() => validateEnv({ ...base, STORAGE_DRIVER: 'gcs' })).toThrow(/GCS_BUCKET is required/);
+    expect(
+      validateEnv({
+        ...base,
+        NODE_ENV: 'production',
+        STORAGE_DRIVER: 'gcs',
+        GCS_BUCKET: 'dhiyora-files',
+      }).GCS_BUCKET,
+    ).toBe('dhiyora-files');
+    // Empty values copied from .env.example mean "not set".
+    const blank = validateEnv({
+      ...base,
+      STORAGE_SIGNING_SECRET: '',
+      GCS_BUCKET: '',
+      GCS_PROJECT_ID: '',
+    });
+    expect(blank.GCS_BUCKET).toBeUndefined();
+    expect(blank.STORAGE_SIGNING_SECRET).toBeUndefined();
+    expect(() => validateEnv({ ...base, STORAGE_SIGNING_SECRET: 'short' })).toThrow(
+      /STORAGE_SIGNING_SECRET/,
+    );
   });
 });

@@ -3,9 +3,18 @@
 Base path: `/api`. The browser calls the API through the web origin (`http://localhost:3000/api/...`).
 Contracts are defined in `packages/types` and validated with schemas in `packages/validation`.
 
-## `GET /api/health`
+## Conventions
 
-Public. Reports whether the API and its dependencies are available.
+- **Authentication:** every endpoint requires a valid session cookie unless marked _Public_ below.
+  Missing or invalid sessions return `401`.
+- **CSRF:** every `POST`/`PUT`/`PATCH`/`DELETE` must send the `X-CSRF-Token` header matching the
+  `dhiyora_csrf` cookie (get one from `GET /api/auth/csrf`). Requests from another `Origin` are rejected.
+  Failures return `403`.
+- **Rate limits:** 300 requests/min per client; sign-in 10/min. Exceeding returns `429`.
+- **Errors:** `{ "statusCode": number, "message": string, "error"?: string }`.
+- Design: [ADR 0005](../decisions/0005-authentication-sessions-csrf.md).
+
+## `GET /api/health` — Public
 
 | Status | Meaning                                               |
 | ------ | ----------------------------------------------------- |
@@ -21,7 +30,212 @@ Public. Reports whether the API and its dependencies are available.
 }
 ```
 
-`status` is `ok` or `degraded`; each check is `up` or `down`. Error details are logged server-side
-and never returned in the response.
+Error details are logged server-side and never returned. Contract: `HealthResponse`.
 
-Contract: `HealthResponse` (`@dhiyora/types`), schema `healthResponseSchema` (`@dhiyora/validation`).
+## Authentication
+
+### `GET /api/auth/csrf` — Public
+
+Sets the readable `dhiyora_csrf` cookie (SameSite=Strict) and returns `{ "csrfToken": string }`.
+
+### `POST /api/auth/google` — Public, CSRF, 10/min
+
+Body `{ "credential": "<Google ID token>" }`. On success sets the `dhiyora_session` cookie and returns
+`{ "user": AuthUser }`.
+
+| Status | Meaning                                                                             |
+| ------ | ----------------------------------------------------------------------------------- |
+| `200`  | Signed in                                                                           |
+| `400`  | Malformed body                                                                      |
+| `401`  | Invalid Google credential (bad signature, expired, wrong audience)                  |
+| `403`  | Email not verified by Google, or the email belongs to another linked Google account |
+| `429`  | Too many sign-in attempts                                                           |
+
+### `GET /api/auth/me`
+
+Returns `{ "user": AuthUser }`:
+
+```json
+{
+  "user": {
+    "id": "cm…",
+    "email": "teacher@school.test",
+    "name": "Asha Teacher",
+    "avatarUrl": "https://…",
+    "status": "ACTIVE",
+    "roles": [{ "role": "TEACHER", "schoolId": "cm…" }]
+  }
+}
+```
+
+`roles` is empty until the user is given access (Sprint 4). A platform-wide role has `schoolId: null`.
+
+### `POST /api/auth/logout` — CSRF
+
+Revokes the current session and clears the cookie. `204 No Content`.
+
+### `POST /api/auth/test-login` — Public, CSRF, automated tests only
+
+Body `{ "email": string, "name": string, "subject"?: string }`. Behaves like a Google sign-in for a
+verified identity. Returns `404` unless `AUTH_TEST_MODE=true`; never available in production.
+
+## Access control (Sprint 4)
+
+Every endpoint below requires a session. Endpoints under `/schools/:schoolId/...` additionally require the
+listed permission **in that school** (the platform administrator holds the ADMIN permissions in every
+school). Missing permission → `403`. Suspended accounts are refused (`403`) and their session is ended.
+Design: [ADR 0006](../decisions/0006-access-control-and-onboarding.md).
+
+### Your access and profile
+
+| Method and path         | Purpose                                                                                                                               |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/me/access`    | `{ memberships: [{ schoolId, schoolName, roles, permissions }] }` (platform-wide first)                                               |
+| `GET /api/me/profile`   | `{ profile }`: name, email, avatar, teacher and student profiles                                                                      |
+| `PATCH /api/me/profile` | Body `{ name?, teacherProfile?: { schoolId, title?, bio? } }` — `400` if invalid or empty, `404` for a teacher profile you don't have |
+
+### Invitations
+
+| Method and path                                      | Permission                                     | Purpose                                                                                                                            |
+| ---------------------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/schools/:schoolId/invitations`            | `teacher.manage` (+ `user.manage` for `ADMIN`) | Body `{ email, role: "TEACHER" \| "ADMIN" }` → `201` invitation. `409` duplicate pending or already a member; `404` unknown school |
+| `GET /api/schools/:schoolId/invitations`             | `teacher.manage`                               | `{ invitations }` for the school                                                                                                   |
+| `POST /api/schools/:schoolId/invitations/:id/revoke` | `teacher.manage`                               | `204`; `409` if not pending                                                                                                        |
+| `GET /api/me/invitations`                            | —                                              | Pending, unexpired invitations for your Google-verified email                                                                      |
+| `POST /api/me/invitations/:id/accept`                | —                                              | `204`; grants the role and profile. `404` not yours, `409` already answered/revoked, `410` expired                                 |
+| `POST /api/me/invitations/:id/decline`               | —                                              | `204`                                                                                                                              |
+
+Invitations expire after 14 days. No email is sent: tell the person to sign in with the invited address.
+
+### Teacher access requests
+
+| Method and path                                           | Permission       | Purpose                                                                                                 |
+| --------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `POST /api/access-requests`                               | —                | Body `{ schoolCode, message? }` → `201`. `404` unknown code, `409` pending already or already a teacher |
+| `GET /api/me/access-requests`                             | —                | `{ requests }` you made                                                                                 |
+| `GET /api/schools/:schoolId/access-requests?status=`      | `teacher.manage` | `{ requests }` for the school                                                                           |
+| `POST /api/schools/:schoolId/access-requests/:id/approve` | `teacher.manage` | Grants TEACHER + profile. `404` if not this school's request, `409` if decided                          |
+| `POST /api/schools/:schoolId/access-requests/:id/reject`  | `teacher.manage` |                                                                                                         |
+
+Role grants, invitation and request decisions are recorded in the audit log.
+
+## Schools and classes (Sprint 6)
+
+Design: [ADR 0008](../decisions/0008-school-and-class-management.md). Endpoints under `/classes/:classId`
+check access to that class on the server: a user who may not see the class gets `404 Class not found`
+(also for classes of another school); changing an archived class returns `409`.
+
+### Schools
+
+| Method and path                       | Permission                  | Purpose                                                                                 |
+| ------------------------------------- | --------------------------- | --------------------------------------------------------------------------------------- |
+| `POST /api/schools`                   | platform administrator only | Body `{ name, code }` → `201` school. `403` for school administrators, `409` code taken |
+| `GET /api/schools`                    | `school.manage`             | `{ schools }` you administer, with teacher, student and class counts                    |
+| `GET /api/schools/:schoolId/teachers` | `teacher.manage`            | `{ teachers }` of the school                                                            |
+| `POST /api/schools/:schoolId/classes` | `class.create`              | Body `{ name, description?, joinRequiresApproval? }` → `201 { class }`                  |
+| `GET /api/schools/:schoolId/classes`  | `class.manage`              | `{ classes }` of the school (read-only for administrators)                              |
+
+### Classes
+
+| Method and path                                                 | Who                     | Purpose                                                                                             |
+| --------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------------- |
+| `GET /api/me/teaching-classes`                                  | teacher                 | `{ classes }` you teach                                                                             |
+| `GET /api/classes/:classId`                                     | teacher, admin, student | `{ class }`; `manage` (code, expiry, approval setting, counts) is `null` for students               |
+| `PATCH /api/classes/:classId`                                   | class teacher           | Body `{ name?, description?, joinRequiresApproval?, codeExpiresAt? }`; expiry must be in the future |
+| `POST /api/classes/:classId/archive` · `/restore`               | class teacher           | `200 { class }`                                                                                     |
+| `POST /api/classes/:classId/code/rotate`                        | class teacher           | `200 { class }` with a new code; the old code stops working                                         |
+| `POST /api/classes/:classId/subjects`                           | class teacher           | Body `{ name }` → `201`; `409` duplicate name                                                       |
+| `PATCH` · `DELETE /api/classes/:classId/subjects/:subjectId`    | class teacher           | Rename (`409` duplicate) · remove (`204`)                                                           |
+| `GET /api/classes/:classId/enrollments?status=`                 | class teacher, admin    | `{ enrollments }`                                                                                   |
+| `POST /api/classes/:classId/enrollments/:id/approve`            | class teacher           | `204`; grants the STUDENT role if needed. `409` if decided, `410` if expired                        |
+| `POST /api/classes/:classId/enrollments/:id/reject` · `/remove` | class teacher           | `204`                                                                                               |
+| `POST /api/classes/:classId/invitations`                        | class teacher           | Body `{ email }` → `201`; `409` already pending or already enrolled                                 |
+| `GET /api/classes/:classId/invitations`                         | class teacher           | `{ invitations }` pending for the class                                                             |
+| `POST /api/classes/:classId/invitations/:id/revoke`             | class teacher           | `204`                                                                                               |
+
+### Joining (students)
+
+| Method and path              | Purpose                                                                                                                                                                                   |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/enrollments/join` | Body `{ code }` (any case, spaces and hyphens allowed) → `201 { enrollment }` (`ACTIVE` or `PENDING`). `404` invalid code, `409` already enrolled or waiting, `429` after 10 attempts/min |
+| `GET /api/me/enrollments`    | `{ enrollments }`: your classes and requests (stale requests show as `EXPIRED` after 14 days)                                                                                             |
+
+Accepting a class invitation (`POST /api/me/invitations/:id/accept`) enrolls you in the class; `409` if
+the class is archived.
+
+## Study materials (Sprint 7)
+
+Design: [ADR 0009](../decisions/0009-study-materials-and-file-storage.md). Class access rules as above
+(other schools and non-members get `404`).
+
+| Method and path                                    | Who                          | Purpose                                                                                                                                                                                                                                        |
+| -------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/classes/:classId/materials`             | class teacher, 30/min        | Multipart: `file` plus `title`, `description?`, `subjectId?`, `published?`, `downloadable?` ("true"/"false") → `201 { material }`. `400` invalid form, `413` too large, `415` type not allowed or content does not match, `409` archived class |
+| `GET /api/classes/:classId/materials`              | teacher, admin, student      | `{ materials }`: everything for staff, published only for students                                                                                                                                                                             |
+| `PATCH /api/classes/:classId/materials/:id`        | class teacher                | Body `{ title?, description?, subjectId?, downloadable?, published? }` → `{ material }`                                                                                                                                                        |
+| `DELETE /api/classes/:classId/materials/:id`       | class teacher                | `204`; removes the stored file, keeps the record for the audit log                                                                                                                                                                             |
+| `GET /api/classes/:classId/materials/:id/view`     | teacher, admin, student      | `302` to a 5-minute link that shows the file (PDF, images, video; other types download)                                                                                                                                                        |
+| `GET /api/classes/:classId/materials/:id/download` | teacher, admin, student      | `302` to a 5-minute download link; `403` for students when download is not allowed                                                                                                                                                             |
+| `GET /api/me/teaching-materials`                   | teacher                      | `{ materials }` in the classes you teach, each with `class`                                                                                                                                                                                    |
+| `GET /api/me/materials`                            | student                      | `{ materials }`: published materials of your active classes                                                                                                                                                                                    |
+| `GET /api/files/local/:token`                      | _Public_ (local driver only) | Serves a file for a signed local link; `404` if invalid or expired, or with the `gcs` driver                                                                                                                                                   |
+
+## Assignments and submissions (Sprint 8)
+
+Design: [ADR 0010](../decisions/0010-assignments-and-submissions.md). Class access rules as above
+(other schools and non-members get `404`). Students see published assignments only.
+
+| Method and path                                                             | Who                      | Purpose                                                                                                                                                                                                      |
+| --------------------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/classes/:classId/assignments`                                     | teacher, admin, student  | `{ viewerRole, assignments }`: all with counts for staff; published with your status for students                                                                                                            |
+| `POST /api/classes/:classId/assignments`                                    | class teacher            | Body `{ title, instructions?, subjectId?, dueAt?, maxMarks, acceptLateSubmissions? }` → `201 { assignment }` (draft). `400` invalid or past due date, `409` archived class                                   |
+| `GET /api/classes/:classId/assignments/:id`                                 | teacher, admin, student  | `{ assignment }` with files; staff get `counts`, students get `mySubmission` (marks hidden until returned) and `closed`                                                                                      |
+| `PATCH /api/classes/:classId/assignments/:id`                               | class teacher            | Same fields, all optional → `{ assignment }`. `409` when changing maximum marks after work has marks                                                                                                         |
+| `POST /api/classes/:classId/assignments/:id/publish`                        | class teacher            | → `{ assignment }`. `409` when the due date has passed                                                                                                                                                       |
+| `POST /api/classes/:classId/assignments/:id/unpublish`                      | class teacher            | → `{ assignment }` (draft). `409` once work has been handed in                                                                                                                                               |
+| `DELETE /api/classes/:classId/assignments/:id`                              | class teacher            | `204`; drafts only (`409` otherwise); removes their files                                                                                                                                                    |
+| `POST /api/classes/:classId/assignments/:id/attachments`                    | class teacher, 30/min    | Multipart `file` → `201 { file }`. At most 5 (`409`); `413`/`415` as for materials (no video)                                                                                                                |
+| `DELETE /api/classes/:classId/assignments/:id/attachments/:fileId`          | class teacher            | `204`; removes the stored file                                                                                                                                                                               |
+| `GET /api/classes/:classId/assignments/:id/files/:fileId/view`              | see ADR 0010             | `302` to a 5-minute link that shows the file (PDF, images; other types download)                                                                                                                             |
+| `GET /api/classes/:classId/assignments/:id/files/:fileId/download`          | see ADR 0010             | `302` to a 5-minute download link. Hand-in files: the student, the class teacher and admins only                                                                                                             |
+| `POST /api/classes/:classId/assignments/:id/submission`                     | enrolled student, 30/min | Multipart: `textAnswer?`, `keepFileIds?` (repeatable), up to 5 `files` → `200 { submission }`. `400` empty or too many files, `409` closed, under review or archived class, `403` not a student of the class |
+| `GET /api/classes/:classId/assignments/:id/submissions`                     | class teacher, admin     | `{ assignment, rows }`: every enrolled student (with or without work) and anyone who handed in and left                                                                                                      |
+| `GET /api/classes/:classId/assignments/:id/submissions/:submissionId`       | class teacher, admin     | `{ submission }` with answer and files                                                                                                                                                                       |
+| `PUT /api/classes/:classId/assignments/:id/submissions/:submissionId/grade` | class teacher            | Body `{ marks, feedback, returnToStudent }` → `{ submission }`. `400` marks out of range or missing, `409` already returned (return again) or changed meanwhile                                              |
+| `GET /api/me/teaching-assignments`                                          | teacher                  | `{ assignments }` in the classes you teach, with counts                                                                                                                                                      |
+| `GET /api/me/assignments`                                                   | student                  | `{ assignments }`: published assignments of your active classes, with your status                                                                                                                            |
+
+## Quizzes (Sprint 9)
+
+Design: [ADR 0011](../decisions/0011-quizzes-and-results.md). Class access rules as above (other
+schools and non-members get `404`; archived classes `409`). Students see published quizzes only and
+never receive correct answers before the quiz closes.
+
+| Endpoint                                                                | Who                               | Notes                                                                                                                                                   |
+| ----------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/classes/:classId/quizzes`                                     | teacher, admin, student           | `{ viewerRole, quizzes }`: all with counts for staff; published with your progress for students                                                         |
+| `POST /api/classes/:classId/quizzes`                                    | class teacher                     | Body `{ title, description?, timeLimitMinutes?, maxAttempts?, opensAt?, closesAt? }` → `201 { quiz }` (draft)                                           |
+| `GET /api/classes/:classId/quizzes/:quizId`                             | teacher, admin, student           | `{ quiz }`: staff get questions with answers and counts; students get `mine` (attempts, best score, `canStart`)                                         |
+| `PATCH /api/classes/:classId/quizzes/:quizId`                           | class teacher                     | Same fields, optional → `{ quiz }`. After publishing only title, description and a future `closesAt` (`409` otherwise)                                  |
+| `POST /api/classes/:classId/quizzes/:quizId/publish`                    | class teacher                     | → `{ quiz }`. `409` without questions or a future closing time                                                                                          |
+| `POST /api/classes/:classId/quizzes/:quizId/unpublish`                  | class teacher                     | → `{ quiz }` (draft). `409` once anyone has started                                                                                                     |
+| `DELETE /api/classes/:classId/quizzes/:quizId`                          | class teacher                     | `204`; drafts only                                                                                                                                      |
+| `POST /api/classes/:classId/quizzes/:quizId/questions`                  | class teacher                     | Question input (by `type`) → `201 { quiz }`. Drafts only; at most 100                                                                                   |
+| `PUT /api/classes/:classId/quizzes/:quizId/questions/:questionId`       | class teacher                     | → `{ quiz }`. Drafts only                                                                                                                               |
+| `DELETE /api/classes/:classId/quizzes/:quizId/questions/:questionId`    | class teacher                     | → `{ quiz }`. Drafts only                                                                                                                               |
+| `POST /api/classes/:classId/quizzes/:quizId/questions/:questionId/move` | class teacher                     | Body `{ direction: 'up' or 'down' }` → `{ quiz }`                                                                                                       |
+| `POST /api/classes/:classId/quizzes/:quizId/attempts`                   | enrolled student                  | → `201 { attempt }` with `deadlineAt` and `serverNow`. `409` closed, not open yet, no attempts left or one in progress                                  |
+| `PUT /api/classes/:classId/quizzes/:quizId/attempts/:attemptId/answers` | the student, 120/min              | Body `{ answers: { [questionId]: string, boolean or null } }` (merged; `null` clears) → `{ attempt }`. `409` time is up (the attempt is then submitted) |
+| `POST /api/classes/:classId/quizzes/:quizId/attempts/:attemptId/submit` | the student                       | Body `{ answers }` (last changes, may be `{}`) → `{ attempt }` with the score. Marked on the server                                                     |
+| `GET /api/classes/:classId/quizzes/:quizId/attempts`                    | class teacher, admin              | `{ quiz, rows }`: every student with attempts and best score                                                                                            |
+| `GET /api/classes/:classId/quizzes/:quizId/attempts/:attemptId`         | the student; class teacher, admin | Student: `{ attempt }` (review only after closing). Staff: answers and per-question marks                                                               |
+| `PUT /api/classes/:classId/quizzes/:quizId/attempts/:attemptId/marks`   | class teacher                     | Body `{ marks: { [questionId]: number } }`, short answers only → `{ attempt }`. `409` changed meanwhile                                                 |
+| `GET /api/me/teaching-quizzes`                                          | teacher                           | Quizzes in the classes you teach, with counts                                                                                                           |
+| `GET /api/me/quizzes`                                                   | student                           | Published quizzes of your active classes, with your progress                                                                                            |
+
+## Results (Sprint 9)
+
+| Endpoint                            | Who                  | Notes                                                                                                       |
+| ----------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GET /api/classes/:classId/results` | class teacher, admin | `{ class, items, rows }`: published assignments and quizzes × students; returned marks and best quiz scores |
+| `GET /api/me/results`               | student              | `{ classes }`: your returned assignment marks and best quiz scores per active class                         |
