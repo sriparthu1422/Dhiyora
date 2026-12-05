@@ -9,6 +9,10 @@ import type {
   SubmissionStudent,
 } from '@dhiyora/types';
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { csvDocument, percent, reportFileName } from '../admin/admin-rules.js';
+import { csvLine } from '../attendance/attendance-rules.js';
+import { AuditService } from '../audit/audit.service.js';
+import type { RequestContext } from '../auth/auth.types.js';
 import { can, hasSchoolRole } from '../access/permissions.js';
 import { ClassAccessService } from '../classes/class-access.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
@@ -16,7 +20,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { QuizMarkingService } from '../quizzes/quiz-marking.service.js';
 import { sumMarks } from '../quizzes/quiz-rules.js';
 
-const RESULT_INCLUDE = {
+export const RESULT_INCLUDE = {
   submission: {
     select: {
       status: true,
@@ -29,10 +33,10 @@ const RESULT_INCLUDE = {
   },
 } satisfies Prisma.ResultInclude;
 
-type ResultRow = Prisma.ResultGetPayload<{ include: typeof RESULT_INCLUDE }>;
+export type ResultRow = Prisma.ResultGetPayload<{ include: typeof RESULT_INCLUDE }>;
 
 /** What a result row counts towards, or null when it does not count (yet). */
-interface Counted {
+export interface Counted {
   itemId: string;
   kind: 'assignment' | 'quiz';
   title: string;
@@ -52,6 +56,7 @@ export class ResultsService {
     private readonly prisma: PrismaService,
     private readonly access: ClassAccessService,
     private readonly marking: QuizMarkingService,
+    private readonly audit: AuditService,
   ) {}
 
   /** The class's teacher (`result.view.class`) and school administrators. */
@@ -130,6 +135,62 @@ export class ResultsService {
     return { class: { id: klass.id, name: klass.name }, items, rows };
   }
 
+  /**
+   * S11-4 (export deferred from S9-6): the class's results as CSV, one row per student, one column
+   * per item, then the student's average. Exports are audited.
+   */
+  async exportClassCsv(
+    actor: AuthUser,
+    classId: string,
+    context: RequestContext,
+  ): Promise<{ fileName: string; csv: string }> {
+    const { class: klass, items, rows } = await this.forClass(actor, classId);
+    const lines = [
+      csvLine([
+        'Student',
+        'Email',
+        ...items.map(
+          (i) => `${i.title} (${i.kind === 'quiz' ? 'quiz' : 'assignment'}, out of ${i.maxMarks})`,
+        ),
+        'Average %',
+      ]),
+      ...rows.map((row) => {
+        let marks = 0;
+        let max = 0;
+        for (const item of items) {
+          const m = row.marks[item.id];
+          if (m === null || m === undefined) continue;
+          marks += m;
+          max += item.maxMarks;
+        }
+        const average = percent(marks, max);
+        return csvLine([
+          row.student.name,
+          row.student.email,
+          ...items.map((i) => {
+            const m = row.marks[i.id];
+            return m === null || m === undefined ? '' : String(m);
+          }),
+          average === null ? '' : String(average),
+        ]);
+      }),
+    ];
+    const school = await this.prisma.class.findUniqueOrThrow({
+      where: { id: klass.id },
+      select: { schoolId: true },
+    });
+    await this.audit.record({
+      actorId: actor.id,
+      schoolId: school.schoolId,
+      action: 'results.export',
+      entityType: 'Class',
+      entityId: klass.id,
+      after: { students: rows.length, items: items.length },
+      context,
+    });
+    return { fileName: reportFileName('results', klass.name), csv: csvDocument(lines) };
+  }
+
   /** The student's own results in the classes they are actively enrolled in. */
   async mine(actor: AuthUser): Promise<MyResultsResponse> {
     if (actor.status !== 'ACTIVE') return { classes: [] };
@@ -189,7 +250,7 @@ const STUDENT_INCLUDE = {
 } satisfies Prisma.EnrollmentInclude & Prisma.ResultInclude;
 
 /** Only returned assignment work (S8-1) and finished quiz attempts count. */
-function countedOf(r: ResultRow): Counted | null {
+export function countedOf(r: ResultRow): Counted | null {
   const base = {
     marks: r.marks.toNumber(),
     maxMarks: r.maxMarks.toNumber(),

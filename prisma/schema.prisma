@@ -245,15 +245,17 @@ model UserRole {
 
 /// Institution (tenant).
 model School {
-  id        String       @id @default(cuid())
-  name      String
+  id                          String       @id @default(cuid())
+  name                        String
   /// Short unique code, e.g. `greenfield-high`.
-  code      String       @unique
-  status    SchoolStatus @default(ACTIVE)
+  code                        String       @unique
+  status                      SchoolStatus @default(ACTIVE)
   /// IANA time zone (S10-3): attendance dates and "today" are in the school's local time.
-  timezone  String       @default("Asia/Kolkata")
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  timezone                    String       @default("Asia/Kolkata")
+  /// S11-5: whether a new class starts with "approve students before they join" switched on.
+  defaultJoinRequiresApproval Boolean      @default(true)
+  createdAt                   DateTime     @default(now())
+  updatedAt                   DateTime     @updatedAt
 
   userRoles      UserRole[]
   teachers       TeacherProfile[]
@@ -684,6 +686,8 @@ model AuditLog {
   school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
 
   @@index([schoolId, createdAt])
+  /// S11-6: the platform-wide audit log, newest first.
+  @@index([createdAt])
   @@index([actorId])
   @@index([entityType, entityId])
 }

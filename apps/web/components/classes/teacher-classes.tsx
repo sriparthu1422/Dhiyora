@@ -138,6 +138,9 @@ function CreateClassButton() {
   });
   const [schoolId, setSchoolId] = useState('');
   const selectedSchool = schoolId || schools[0]?.id || fallbackSchool;
+  /** S11-5: the school's default for "approve students before they join". */
+  const approvalDefault = (id: string) =>
+    access.data?.find((m) => m.schoolId === id)?.defaultJoinRequiresApproval ?? true;
 
   const create = useMutation({
     mutationFn: (values: {
@@ -162,6 +165,13 @@ function CreateClassButton() {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        if (next) {
+          form.reset({
+            name: '',
+            description: '',
+            joinRequiresApproval: approvalDefault(selectedSchool),
+          });
+        }
         if (!next) create.reset();
       }}
       trigger={
@@ -177,7 +187,13 @@ function CreateClassButton() {
           {schools.length > 1 && (
             <Field>
               <FieldLabel htmlFor="class-school">School</FieldLabel>
-              <Select value={selectedSchool} onValueChange={setSchoolId}>
+              <Select
+                value={selectedSchool}
+                onValueChange={(id) => {
+                  setSchoolId(id);
+                  form.setValue('joinRequiresApproval', approvalDefault(id));
+                }}
+              >
                 <SelectTrigger id="class-school" className="w-full">
                   <SelectValue placeholder="Choose a school" />
                 </SelectTrigger>

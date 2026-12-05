@@ -44,6 +44,12 @@ export const envSchema = z
      */
     AUTH_TEST_MODE: z.stringbool().default(false),
     /**
+     * Default requests per minute from one address, for every route without its own limit
+     * (sign-in, uploads and exports keep their stricter limits). Raised only for the browser test
+     * run, where every test browser shares one address.
+     */
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(100_000).default(300),
+    /**
      * Where uploaded files are kept (S7-1): `local` (a folder on this machine, for development and
      * automated tests) or `gcs` (Google Cloud Storage). Production requires `gcs`.
      */

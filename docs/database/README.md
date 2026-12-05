@@ -110,6 +110,10 @@ about (e.g. `assignment.published:<id>`), so retried background jobs never send 
 `Attendance(classId, date)` and `Notification(userId, createdAt)` serve a class's day and a user's
 newest notifications.
 
+Sprint 11 (ADR 0013) adds `School.defaultJoinRequiresApproval` (default `true`), the starting
+choice for "approve students before they join" when a class is created, and the index
+`AuditLog(createdAt)` for the platform-wide audit log, newest first.
+
 ## Roles and permissions
 
 Defined in [`apps/api/src/database/permission-catalogue.ts`](../../apps/api/src/database/permission-catalogue.ts)

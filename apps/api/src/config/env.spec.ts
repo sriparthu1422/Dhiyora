@@ -15,6 +15,7 @@ describe('validateEnv', () => {
       GOOGLE_CLIENT_ID: base.GOOGLE_CLIENT_ID,
       SESSION_TTL_HOURS: 168,
       AUTH_TEST_MODE: false,
+      RATE_LIMIT_PER_MINUTE: 300,
       STORAGE_DRIVER: 'local',
       LOCAL_STORAGE_DIR: '.storage',
       REDIS_URL: 'redis://localhost:6379',
@@ -26,6 +27,14 @@ describe('validateEnv', () => {
       'rediss://cache.example:6380',
     );
     expect(() => validateEnv({ ...base, REDIS_URL: 'http://localhost:6379' })).toThrow(/REDIS_URL/);
+  });
+
+  it('takes the default rate limit from RATE_LIMIT_PER_MINUTE within sensible bounds', () => {
+    expect(validateEnv({ ...base, RATE_LIMIT_PER_MINUTE: '5000' }).RATE_LIMIT_PER_MINUTE).toBe(
+      5000,
+    );
+    expect(() => validateEnv({ ...base, RATE_LIMIT_PER_MINUTE: '0' })).toThrow();
+    expect(() => validateEnv({ ...base, RATE_LIMIT_PER_MINUTE: 'lots' })).toThrow();
   });
 
   it('coerces API_PORT from a string', () => {

@@ -60,7 +60,9 @@ export class ClassesService {
               teacherId: teacher.id,
               name: input.name,
               description: input.description ?? null,
-              joinRequiresApproval: input.joinRequiresApproval ?? true,
+              // S11-5: the school's default when the teacher does not choose.
+              joinRequiresApproval:
+                input.joinRequiresApproval ?? school.defaultJoinRequiresApproval,
               classCode: generateClassCode(),
             },
           });

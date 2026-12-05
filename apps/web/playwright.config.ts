@@ -38,6 +38,9 @@ export default defineConfig({
         NODE_ENV: 'test',
         DATABASE_URL: testDatabaseUrl,
         AUTH_TEST_MODE: 'true',
+        // Every test browser reaches the API from the same address (127.0.0.1), so the shared
+        // per-address limit is raised for this run only. Stricter route limits still apply.
+        RATE_LIMIT_PER_MINUTE: '3000',
         GOOGLE_CLIENT_ID: googleClientId,
         // Uploaded study materials go to a temporary folder (never a cloud bucket).
         STORAGE_DRIVER: 'local',
