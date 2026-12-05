@@ -13,11 +13,16 @@ export async function signIn(
   app: NestExpressApplication,
   email: string,
   name = email.split('@')[0]!,
+  /** A shared address, e.g. several students in one school lab. */
+  address?: string,
 ) {
   clientNumber += 1;
   const agent = request
     .agent(app.getHttpServer())
-    .set('X-Forwarded-For', `10.2.${Math.floor(clientNumber / 250)}.${(clientNumber % 250) + 1}`);
+    .set(
+      'X-Forwarded-For',
+      address ?? `10.2.${Math.floor(clientNumber / 250)}.${(clientNumber % 250) + 1}`,
+    );
   const csrf = ((await agent.get('/api/auth/csrf')).body as { csrfToken: string }).csrfToken;
   await agent.post('/api/auth/test-login').set(CSRF_HEADER, csrf).send({ email, name }).expect(200);
   return {

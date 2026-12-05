@@ -114,6 +114,12 @@ Sprint 11 (ADR 0013) adds `School.defaultJoinRequiresApproval` (default `true`),
 choice for "approve students before they join" when a class is created, and the index
 `AuditLog(createdAt)` for the platform-wide audit log, newest first.
 
+Sprint 12 (ADR 0015) gives `User.name`, `School.name`, `Class.name` and `Subject.name` the built-in
+ICU root collation `und-x-icu`, so names sort alphabetically whatever their case, the same on every
+server. It is deterministic: equality, unique constraints and searches are unchanged. Prisma does not
+track column collations, so `schema.prisma` does not show it. Backups are tested with
+`pnpm db:backup-drill` ([procedure](../testing/backup-and-restore.md)).
+
 ## Roles and permissions
 
 Defined in [`apps/api/src/database/permission-catalogue.ts`](../../apps/api/src/database/permission-catalogue.ts)

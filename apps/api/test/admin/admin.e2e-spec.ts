@@ -233,6 +233,17 @@ describe('Admin dashboard and reports — Sprint 11 (integration, real PostgreSQ
       expect(new Set([...first.users, ...second.users].map((u) => u.id)).size).toBe(28);
     });
 
+    it('S12-6: sorts names alphabetically whatever their case', async () => {
+      await studentUser(schoolA.id, 'carol@school.test', 'carol');
+      await studentUser(schoolA.id, 'bob@school.test', 'Bob');
+      await studentUser(schoolA.id, 'adam@school.test', 'adam');
+      const list = await users(adminA, `/schools/${schoolA.id}/users?role=STUDENT`);
+      expect(list.users.map((u) => u.name)).toEqual(['adam', 'Asha', 'Ben', 'Bob', 'carol']);
+      const students = (await adminA.get(`/schools/${schoolA.id}/students`).expect(200))
+        .body as AdminStudentsResponse;
+      expect(students.students.map((s) => s.name)).toEqual(['adam', 'Asha', 'Ben', 'Bob', 'carol']);
+    });
+
     it('the students list shows classes and the last 30 days of attendance', async () => {
       await markToday([
         ['asha@school.test', 'PRESENT'],

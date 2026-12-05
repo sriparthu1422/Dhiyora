@@ -39,7 +39,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
-import { Throttle } from '@nestjs/throttler';
+import { AccountRateLimit } from '../common/rate-limits.js';
 import type { Request } from 'express';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth } from '../auth/decorators.js';
@@ -182,7 +182,7 @@ export class ClassAssignmentsController {
   // ── Teacher attachments ──────────────────────────────────────────────
 
   @Post(':assignmentId/attachments')
-  @Throttle({ default: UPLOAD_RATE_LIMIT })
+  @AccountRateLimit(UPLOAD_RATE_LIMIT)
   @UseInterceptors(attachmentInterceptor)
   async addAttachment(
     @CurrentAuth() auth: AuthContext,
@@ -260,7 +260,7 @@ export class ClassAssignmentsController {
 
   @Post(':assignmentId/submission')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: UPLOAD_RATE_LIMIT })
+  @AccountRateLimit(UPLOAD_RATE_LIMIT)
   @UseInterceptors(handInInterceptor)
   async handIn(
     @CurrentAuth() auth: AuthContext,

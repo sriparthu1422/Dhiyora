@@ -10,7 +10,7 @@ import {
   saveAttendanceSchema,
 } from '@dhiyora/validation';
 import { Body, Controller, Get, Param, Put, Query, Req, Res } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { AccountRateLimit } from '../common/rate-limits.js';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
@@ -50,7 +50,7 @@ export class AttendanceController {
   }
 
   @Get('classes/:classId/attendance/export')
-  @Throttle({ default: EXPORT_RATE_LIMIT })
+  @AccountRateLimit(EXPORT_RATE_LIMIT)
   async export(
     @CurrentAuth() auth: AuthContext,
     @Param('classId') classId: string,
@@ -72,7 +72,7 @@ export class AttendanceController {
   }
 
   @Put('classes/:classId/attendance/:date')
-  @Throttle({ default: SAVE_RATE_LIMIT })
+  @AccountRateLimit(SAVE_RATE_LIMIT)
   save(
     @CurrentAuth() auth: AuthContext,
     @Param('classId') classId: string,

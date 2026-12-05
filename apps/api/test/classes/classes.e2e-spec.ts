@@ -394,6 +394,22 @@ describe('School and class management — Sprint 6 (integration, real PostgreSQL
         await student.post('/enrollments/join', { code: 'ZZZZZZZZ' }).expect(404);
       }
       await student.post('/enrollments/join', { code: 'ZZZZZZZZ' }).expect(429);
+      // S12-4: the limit belongs to the account, so moving to another address does not reset it.
+      await student
+        .post('/enrollments/join', { code: 'ZZZZZZZZ' })
+        .set('X-Forwarded-For', '10.77.0.1')
+        .expect(429);
+    });
+
+    it('S12-4: students sharing one address (a school lab) each have their own code limit', async () => {
+      const lab = '10.88.0.1';
+      const first = await signIn(app, 'lab.one@school.test', 'Lab One', lab);
+      const second = await signIn(app, 'lab.two@school.test', 'Lab Two', lab);
+      for (let i = 0; i < 10; i += 1) {
+        await first.post('/enrollments/join', { code: 'ZZZZZZZZ' }).expect(404);
+      }
+      await first.post('/enrollments/join', { code: 'ZZZZZZZZ' }).expect(429);
+      await second.post('/enrollments/join', { code: 'ZZZZZZZZ' }).expect(404);
     });
 
     it('S6-5: a removed student can ask again, but always needs approval', async () => {
