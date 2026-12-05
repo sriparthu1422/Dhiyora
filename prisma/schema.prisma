@@ -402,19 +402,21 @@ model Enrollment {
 // ─────────────────────────────────────────────────────────────
 
 model Assignment {
-  id           String           @id @default(cuid())
-  schoolId     String
-  classId      String
-  subjectId    String?
-  createdById  String
-  title        String
-  instructions String
-  dueAt        DateTime?
-  maxMarks     Decimal          @db.Decimal(7, 2)
-  status       AssignmentStatus @default(DRAFT)
-  publishedAt  DateTime?
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
+  id                    String           @id @default(cuid())
+  schoolId              String
+  classId               String
+  subjectId             String?
+  createdById           String
+  title                 String
+  instructions          String
+  dueAt                 DateTime?
+  maxMarks              Decimal          @db.Decimal(7, 2)
+  /// S8-2: work handed in after dueAt is accepted (and marked late) unless this is off.
+  acceptLateSubmissions Boolean          @default(true)
+  status                AssignmentStatus @default(DRAFT)
+  publishedAt           DateTime?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
 
   school    School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   class     Class          @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
@@ -426,7 +428,7 @@ model Assignment {
 
   @@unique([id, schoolId])
   @@index([schoolId])
-  @@index([classId])
+  @@index([classId, status, dueAt])
 }
 
 /// A student's submission for an assignment (one per student per assignment).
@@ -436,6 +438,8 @@ model Submission {
   assignmentId String
   studentId    String
   status       SubmissionStatus
+  /// Handed in after the due date (kept when the status moves on to grading).
+  late         Boolean          @default(false)
   textAnswer   String?
   submittedAt  DateTime         @default(now())
   marks        Decimal?         @db.Decimal(7, 2)
@@ -457,6 +461,7 @@ model Submission {
   @@unique([id, schoolId])
   @@index([schoolId])
   @@index([studentId])
+  @@index([assignmentId, status])
 }
 
 // ─────────────────────────────────────────────────────────────

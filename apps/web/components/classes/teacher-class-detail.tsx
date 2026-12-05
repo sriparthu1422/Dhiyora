@@ -65,10 +65,11 @@ import {
   revokeClassInvitation,
   updateClass,
 } from '@/lib/api/classes';
+import { ClassAssignmentsTab } from '../assignments/teacher-assignments';
 import { ClassMaterialsCard } from '../materials/materials';
 import { ActionError, ClassCode, EnrollmentBadge, shortDate } from './shared';
 
-const TABS = ['overview', 'students', 'requests', 'subjects', 'materials'] as const;
+const TABS = ['overview', 'students', 'requests', 'subjects', 'materials', 'assignments'] as const;
 
 /** Teacher dashboard → a class (Phase 1.6 teacher features). */
 export function TeacherClassDetail({
@@ -127,13 +128,14 @@ export function TeacherClassDetail({
       />
       {canTeach ? (
         <Tabs defaultValue={TABS.find((t) => t === initialTab) ?? 'overview'} className="gap-4">
-          {/* Five tabs: on phones the row scrolls sideways instead of running off the screen. */}
+          {/* Six tabs: on phones the row scrolls sideways instead of running off the screen. */}
           <TabsList className="max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="students">Students ({data.manage!.counts.students})</TabsTrigger>
             <TabsTrigger value="requests">Requests{pending > 0 ? ` (${pending})` : ''}</TabsTrigger>
             <TabsTrigger value="subjects">Subjects ({data.subjects.length})</TabsTrigger>
             <TabsTrigger value="materials">Materials</TabsTrigger>
+            <TabsTrigger value="assignments">Assignments</TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="space-y-4">
             <OverviewTab klass={data} />
@@ -149,6 +151,9 @@ export function TeacherClassDetail({
           </TabsContent>
           <TabsContent value="materials">
             <ClassMaterialsCard klass={data} manage />
+          </TabsContent>
+          <TabsContent value="assignments">
+            <ClassAssignmentsTab klass={data} />
           </TabsContent>
         </Tabs>
       ) : (

@@ -6,19 +6,13 @@ import type {
   UpdateMaterialRequest,
   UploadMaterialFields,
 } from '@dhiyora/types';
-import {
-  type MaterialFileType,
-  materialTypeForMime,
-  materialTypeForName,
-} from '@dhiyora/validation';
+import { materialTypeForMime, materialTypeForName } from '@dhiyora/validation';
 import {
   BadRequestException,
   ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
-  PayloadTooLargeException,
-  UnsupportedMediaTypeException,
 } from '@nestjs/common';
 import { can, hasSchoolRole } from '../access/permissions.js';
 import { AuditService } from '../audit/audit.service.js';
@@ -26,21 +20,13 @@ import type { RequestContext } from '../auth/auth.types.js';
 import { ClassAccessService, type ClassWithRelations } from '../classes/class-access.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { detectFileType } from '../storage/file-signature.js';
 import {
   type FileDisposition,
   FILE_LINK_TTL_SECONDS,
   FileStorage,
   safeFileName,
 } from '../storage/file-storage.js';
-
-/** The parts of an uploaded file (written to a temporary folder by the upload interceptor). */
-export interface UploadedFileInfo {
-  path: string;
-  originalname: string;
-  mimetype: string;
-  size: number;
-}
+import { checkUploadedFile, type FileRules, type UploadedFileInfo } from '../storage/uploads.js';
 
 const MATERIAL_INCLUDE = {
   subject: { select: { id: true, name: true } },
@@ -50,8 +36,14 @@ const MATERIAL_INCLUDE = {
 
 type MaterialRow = Prisma.FileGetPayload<{ include: typeof MATERIAL_INCLUDE }>;
 
-/** Content types a browser may report when it does not know a file's type. */
-const UNDECLARED_TYPES = new Set(['', 'application/octet-stream']);
+/** S7-3: the types and size limits for study materials. */
+const MATERIAL_FILE_RULES: FileRules = {
+  typeForName: materialTypeForName,
+  notAllowed:
+    'This type of file cannot be uploaded. Use PDF, PNG, JPEG, WEBP, GIF, DOCX, PPTX, XLSX, MP4 or WEBM.',
+  tooLarge: (type) =>
+    `This file is too large. The limit is ${type.maxBytes / (1024 * 1024)} MB for ${type.kind === 'video' ? 'videos' : 'documents and images'}.`,
+};
 
 const VIEW_ONLY_NOT_POSSIBLE =
   'Word, PowerPoint and Excel files cannot be opened in the browser, so students must be allowed to download them. Upload a PDF to share it view-only.';
@@ -86,7 +78,7 @@ export class MaterialsService {
     const klass = await this.access.requireTeacher(actor, classId, 'material.manage');
     const subjectId = this.checkSubject(klass, fields.subjectId);
     const fileName = safeFileName(file.originalname);
-    const type = await this.checkFile(file, fileName);
+    const type = await checkUploadedFile(file, fileName, MATERIAL_FILE_RULES);
     const downloadable = fields.downloadable ?? true;
     if (!downloadable && !type.viewable) throw new BadRequestException(VIEW_ONLY_NOT_POSSIBLE);
 
@@ -349,36 +341,6 @@ export class MaterialsService {
       throw new BadRequestException('Choose one of this class’s subjects');
     }
     return subjectId;
-  }
-
-  /**
-   * S7-3: the extension must be allowed, the browser's declared type (if any) must match it, and
-   * the content must really be that type. The size limit depends on the type.
-   */
-  private async checkFile(file: UploadedFileInfo, fileName: string): Promise<MaterialFileType> {
-    const type = materialTypeForName(fileName);
-    if (!type) {
-      throw new UnsupportedMediaTypeException(
-        'This type of file cannot be uploaded. Use PDF, PNG, JPEG, WEBP, GIF, DOCX, PPTX, XLSX, MP4 or WEBM.',
-      );
-    }
-    if (file.size === 0) throw new BadRequestException('This file is empty.');
-    if (file.size > type.maxBytes) {
-      throw new PayloadTooLargeException(
-        `This file is too large. The limit is ${type.maxBytes / (1024 * 1024)} MB for ${type.kind === 'video' ? 'videos' : 'documents and images'}.`,
-      );
-    }
-    const declared = file.mimetype.toLowerCase();
-    const detected = await detectFileType(file.path);
-    if (
-      (!UNDECLARED_TYPES.has(declared) && declared !== type.mimeType) ||
-      detected !== type.mimeType
-    ) {
-      throw new UnsupportedMediaTypeException(
-        'The file’s content does not match its name. Check the file and try again.',
-      );
-    }
-    return type;
   }
 }
 

@@ -41,6 +41,6 @@ Shared packages are compiled to `dist/` (ESM + type declarations); Turborepo bui
 
 ## File storage
 
-Uploaded files (study materials from Sprint 7) are kept in private storage behind the `FileStorage`
+Uploaded files (study materials from Sprint 7; assignment files and hand-ins from Sprint 8) are kept in private storage behind the `FileStorage`
 interface: a local folder in development and tests, Google Cloud Storage in production. Users get
 5-minute signed links after the API checks their access. See [file-storage.md](file-storage.md).

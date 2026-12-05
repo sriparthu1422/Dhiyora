@@ -13,7 +13,7 @@ import { MATERIAL_MAX_DOCUMENT_BYTES } from '@dhiyora/validation';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { seedDatabase } from '../../src/database/seed.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
-import { UPLOAD_TEMP_DIR } from '../../src/materials/materials.controller.js';
+import { UPLOAD_TEMP_DIR } from '../../src/storage/uploads.js';
 import { createTestApp } from '../app.js';
 import { type Client, signIn } from '../clients.js';
 import { createTestPrisma, resetDatabase } from '../db.js';

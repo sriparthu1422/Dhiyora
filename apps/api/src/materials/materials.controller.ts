@@ -1,7 +1,3 @@
-import { mkdirSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import type {
   ClassMaterialsResponse,
   MaterialResponse,
@@ -37,14 +33,13 @@ import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth } from '../auth/decorators.js';
 import { requestContext } from '../auth/request-context.js';
 import { ZodValidationPipe } from '../common/zod-validation.pipe.js';
-import { MaterialsService, type UploadedFileInfo } from './materials.service.js';
-
-/** Uploads are written here first, checked, copied to storage and then removed. */
-export const UPLOAD_TEMP_DIR = join(tmpdir(), 'dhiyora-uploads');
-mkdirSync(UPLOAD_TEMP_DIR, { recursive: true });
-
-/** Uploads allowed per client per minute. */
-export const UPLOAD_RATE_LIMIT = { limit: 30, ttl: 60_000 };
+import {
+  removeTemporaryUploads,
+  UPLOAD_RATE_LIMIT,
+  UPLOAD_TEMP_DIR,
+  type UploadedFileInfo,
+} from '../storage/uploads.js';
+import { MaterialsService } from './materials.service.js';
 
 const uploadInterceptor = FileInterceptor('file', {
   dest: UPLOAD_TEMP_DIR,
@@ -81,7 +76,7 @@ export class ClassMaterialsController {
         ),
       };
     } finally {
-      if (file) await rm(file.path, { force: true });
+      await removeTemporaryUploads([file]);
     }
   }
 

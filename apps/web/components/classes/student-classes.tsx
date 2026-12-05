@@ -21,6 +21,7 @@ import Link from 'next/link';
 import { fetchMyInvitations, respondToInvitation } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
 import { classKeys, fetchClass, fetchMyEnrollments } from '@/lib/api/classes';
+import { StudentClassAssignmentsCard } from '../assignments/student-assignments';
 import { ClassMaterialsCard } from '../materials/materials';
 import { JoinClassCard } from './join-class-card';
 import { ActionError, EnrollmentBadge, shortDate } from './shared';
@@ -258,6 +259,7 @@ export function StudentClassDetail({ classId }: { classId: string }) {
           )}
         </CardContent>
       </Card>
+      <StudentClassAssignmentsCard classId={data.id} />
       <ClassMaterialsCard klass={data} manage={false} />
     </>
   );

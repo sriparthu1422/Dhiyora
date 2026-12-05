@@ -5,6 +5,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AccessModule } from './access/access.module.js';
 import { PermissionsGuard } from './access/permissions.guard.js';
 import { AccessRequestsModule } from './access-requests/access-requests.module.js';
+import { AssignmentsModule } from './assignments/assignments.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { ClassesModule } from './classes/classes.module.js';
@@ -41,6 +42,7 @@ import { StorageModule } from './storage/storage.module.js';
     SchoolsModule,
     ClassesModule,
     MaterialsModule,
+    AssignmentsModule,
   ],
   providers: [
     // Global guards run in this order: rate limit → CSRF → session → permissions.
