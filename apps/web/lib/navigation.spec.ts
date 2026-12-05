@@ -36,8 +36,22 @@ describe('dashboard navigation', () => {
   it('opens the built sections (Sprint 6 classes, students, subjects, schools, teachers; Sprint 7 materials; Sprint 8 assignments)', () => {
     const available = (role: keyof typeof DASHBOARDS) =>
       DASHBOARDS[role].sections.filter((s) => s.slug && !s.availableIn).map((s) => s.slug);
-    expect(available('teacher')).toEqual(['classes', 'students', 'assignments', 'materials']);
-    expect(available('student')).toEqual(['classes', 'subjects', 'materials', 'assignments']);
+    expect(available('teacher')).toEqual([
+      'classes',
+      'students',
+      'assignments',
+      'quizzes',
+      'materials',
+      'results',
+    ]);
+    expect(available('student')).toEqual([
+      'classes',
+      'subjects',
+      'materials',
+      'assignments',
+      'quizzes',
+      'results',
+    ]);
     expect(available('admin')).toEqual(['teachers', 'schools', 'classes']);
   });
 });

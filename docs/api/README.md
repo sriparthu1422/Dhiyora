@@ -204,3 +204,38 @@ Design: [ADR 0010](../decisions/0010-assignments-and-submissions.md). Class acce
 | `PUT /api/classes/:classId/assignments/:id/submissions/:submissionId/grade` | class teacher            | Body `{ marks, feedback, returnToStudent }` → `{ submission }`. `400` marks out of range or missing, `409` already returned (return again) or changed meanwhile                                              |
 | `GET /api/me/teaching-assignments`                                          | teacher                  | `{ assignments }` in the classes you teach, with counts                                                                                                                                                      |
 | `GET /api/me/assignments`                                                   | student                  | `{ assignments }`: published assignments of your active classes, with your status                                                                                                                            |
+
+## Quizzes (Sprint 9)
+
+Design: [ADR 0011](../decisions/0011-quizzes-and-results.md). Class access rules as above (other
+schools and non-members get `404`; archived classes `409`). Students see published quizzes only and
+never receive correct answers before the quiz closes.
+
+| Endpoint                                                                | Who                               | Notes                                                                                                                                                   |
+| ----------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/classes/:classId/quizzes`                                     | teacher, admin, student           | `{ viewerRole, quizzes }`: all with counts for staff; published with your progress for students                                                         |
+| `POST /api/classes/:classId/quizzes`                                    | class teacher                     | Body `{ title, description?, timeLimitMinutes?, maxAttempts?, opensAt?, closesAt? }` → `201 { quiz }` (draft)                                           |
+| `GET /api/classes/:classId/quizzes/:quizId`                             | teacher, admin, student           | `{ quiz }`: staff get questions with answers and counts; students get `mine` (attempts, best score, `canStart`)                                         |
+| `PATCH /api/classes/:classId/quizzes/:quizId`                           | class teacher                     | Same fields, optional → `{ quiz }`. After publishing only title, description and a future `closesAt` (`409` otherwise)                                  |
+| `POST /api/classes/:classId/quizzes/:quizId/publish`                    | class teacher                     | → `{ quiz }`. `409` without questions or a future closing time                                                                                          |
+| `POST /api/classes/:classId/quizzes/:quizId/unpublish`                  | class teacher                     | → `{ quiz }` (draft). `409` once anyone has started                                                                                                     |
+| `DELETE /api/classes/:classId/quizzes/:quizId`                          | class teacher                     | `204`; drafts only                                                                                                                                      |
+| `POST /api/classes/:classId/quizzes/:quizId/questions`                  | class teacher                     | Question input (by `type`) → `201 { quiz }`. Drafts only; at most 100                                                                                   |
+| `PUT /api/classes/:classId/quizzes/:quizId/questions/:questionId`       | class teacher                     | → `{ quiz }`. Drafts only                                                                                                                               |
+| `DELETE /api/classes/:classId/quizzes/:quizId/questions/:questionId`    | class teacher                     | → `{ quiz }`. Drafts only                                                                                                                               |
+| `POST /api/classes/:classId/quizzes/:quizId/questions/:questionId/move` | class teacher                     | Body `{ direction: 'up' or 'down' }` → `{ quiz }`                                                                                                       |
+| `POST /api/classes/:classId/quizzes/:quizId/attempts`                   | enrolled student                  | → `201 { attempt }` with `deadlineAt` and `serverNow`. `409` closed, not open yet, no attempts left or one in progress                                  |
+| `PUT /api/classes/:classId/quizzes/:quizId/attempts/:attemptId/answers` | the student, 120/min              | Body `{ answers: { [questionId]: string, boolean or null } }` (merged; `null` clears) → `{ attempt }`. `409` time is up (the attempt is then submitted) |
+| `POST /api/classes/:classId/quizzes/:quizId/attempts/:attemptId/submit` | the student                       | Body `{ answers }` (last changes, may be `{}`) → `{ attempt }` with the score. Marked on the server                                                     |
+| `GET /api/classes/:classId/quizzes/:quizId/attempts`                    | class teacher, admin              | `{ quiz, rows }`: every student with attempts and best score                                                                                            |
+| `GET /api/classes/:classId/quizzes/:quizId/attempts/:attemptId`         | the student; class teacher, admin | Student: `{ attempt }` (review only after closing). Staff: answers and per-question marks                                                               |
+| `PUT /api/classes/:classId/quizzes/:quizId/attempts/:attemptId/marks`   | class teacher                     | Body `{ marks: { [questionId]: number } }`, short answers only → `{ attempt }`. `409` changed meanwhile                                                 |
+| `GET /api/me/teaching-quizzes`                                          | teacher                           | Quizzes in the classes you teach, with counts                                                                                                           |
+| `GET /api/me/quizzes`                                                   | student                           | Published quizzes of your active classes, with your progress                                                                                            |
+
+## Results (Sprint 9)
+
+| Endpoint                            | Who                  | Notes                                                                                                       |
+| ----------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `GET /api/classes/:classId/results` | class teacher, admin | `{ class, items, rows }`: published assignments and quizzes × students; returned marks and best quiz scores |
+| `GET /api/me/results`               | student              | `{ classes }`: your returned assignment marks and best quiz scores per active class                         |

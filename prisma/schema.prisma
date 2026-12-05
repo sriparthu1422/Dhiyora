@@ -496,7 +496,7 @@ model Quiz {
 
   @@unique([id, schoolId])
   @@index([schoolId])
-  @@index([classId])
+  @@index([classId, status])
 }
 
 model Question {
@@ -530,6 +530,9 @@ model QuizAttempt {
   submittedAt   DateTime?
   /// Saved answers keyed by question ID.
   answers       Json              @default("{}")
+  /// Marks per question, keyed by question ID: { marks, adjusted } (adjusted = changed by the
+  /// teacher, S9-1). Set when the attempt is marked.
+  questionMarks Json?
   score         Decimal?          @db.Decimal(7, 2)
   gradedAt      DateTime?
 
@@ -540,8 +543,11 @@ model QuizAttempt {
   result Result?
 
   @@unique([quizId, studentId, attemptNumber])
+  /// S9-3: one attempt in progress per student and quiz.
+  @@unique([quizId, studentId], map: "QuizAttempt_one_in_progress_key", where: raw("\"status\" = 'IN_PROGRESS'"))
   @@index([schoolId])
   @@index([studentId])
+  @@index([quizId, status])
 }
 
 // ─────────────────────────────────────────────────────────────

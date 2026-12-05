@@ -81,7 +81,7 @@ export const DASHBOARDS: Record<DashboardRole, DashboardConfig> = {
         title: 'Quizzes',
         description: 'Create, schedule and review quizzes.',
         icon: ClipboardCheckIcon,
-        availableIn: 'Sprint 9',
+        availableIn: null,
       },
       {
         slug: 'attendance',
@@ -102,7 +102,7 @@ export const DASHBOARDS: Record<DashboardRole, DashboardConfig> = {
         title: 'Results',
         description: 'Results for your classes.',
         icon: BarChart3Icon,
-        availableIn: 'Sprint 9',
+        availableIn: null,
       },
       {
         slug: 'live-classes',
@@ -158,14 +158,14 @@ export const DASHBOARDS: Record<DashboardRole, DashboardConfig> = {
         title: 'Quizzes',
         description: 'Take quizzes and see your scores.',
         icon: ClipboardCheckIcon,
-        availableIn: 'Sprint 9',
+        availableIn: null,
       },
       {
         slug: 'results',
         title: 'Results',
         description: 'Your grades and feedback.',
         icon: BarChart3Icon,
-        availableIn: 'Sprint 9',
+        availableIn: null,
       },
       {
         slug: 'attendance',

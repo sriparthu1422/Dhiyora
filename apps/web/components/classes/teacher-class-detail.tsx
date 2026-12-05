@@ -66,10 +66,21 @@ import {
   updateClass,
 } from '@/lib/api/classes';
 import { ClassAssignmentsTab } from '../assignments/teacher-assignments';
+import { ClassQuizzesTab } from '../quizzes/teacher-quizzes';
+import { ClassResultsTable } from '../results/results';
 import { ClassMaterialsCard } from '../materials/materials';
 import { ActionError, ClassCode, EnrollmentBadge, shortDate } from './shared';
 
-const TABS = ['overview', 'students', 'requests', 'subjects', 'materials', 'assignments'] as const;
+const TABS = [
+  'overview',
+  'students',
+  'requests',
+  'subjects',
+  'materials',
+  'assignments',
+  'quizzes',
+  'results',
+] as const;
 
 /** Teacher dashboard → a class (Phase 1.6 teacher features). */
 export function TeacherClassDetail({
@@ -128,7 +139,7 @@ export function TeacherClassDetail({
       />
       {canTeach ? (
         <Tabs defaultValue={TABS.find((t) => t === initialTab) ?? 'overview'} className="gap-4">
-          {/* Six tabs: on phones the row scrolls sideways instead of running off the screen. */}
+          {/* Eight tabs: on phones the row scrolls sideways instead of running off the screen. */}
           <TabsList className="max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="students">Students ({data.manage!.counts.students})</TabsTrigger>
@@ -136,6 +147,8 @@ export function TeacherClassDetail({
             <TabsTrigger value="subjects">Subjects ({data.subjects.length})</TabsTrigger>
             <TabsTrigger value="materials">Materials</TabsTrigger>
             <TabsTrigger value="assignments">Assignments</TabsTrigger>
+            <TabsTrigger value="quizzes">Quizzes</TabsTrigger>
+            <TabsTrigger value="results">Results</TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="space-y-4">
             <OverviewTab klass={data} />
@@ -154,6 +167,12 @@ export function TeacherClassDetail({
           </TabsContent>
           <TabsContent value="assignments">
             <ClassAssignmentsTab klass={data} />
+          </TabsContent>
+          <TabsContent value="quizzes">
+            <ClassQuizzesTab klass={data} />
+          </TabsContent>
+          <TabsContent value="results">
+            <ClassResultsTable classId={data.id} />
           </TabsContent>
         </Tabs>
       ) : (

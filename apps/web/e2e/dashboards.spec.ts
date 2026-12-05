@@ -67,12 +67,12 @@ test.describe('Sprint 5 — design system and role dashboards', () => {
   test('sections not built yet show a clear empty state', async ({ page }) => {
     await signInAsFixture(page, 'teacher');
     await page.goto('/teacher');
-    await page.getByTestId('dashboard-nav').getByRole('link', { name: 'Quizzes' }).click();
-    await expect(page).toHaveURL(/\/teacher\/quizzes$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Quizzes' })).toBeVisible();
-    await expect(page.getByTestId('empty-state')).toContainText('arrives in Sprint 9');
+    await page.getByTestId('dashboard-nav').getByRole('link', { name: 'Attendance' }).click();
+    await expect(page).toHaveURL(/\/teacher\/attendance$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Attendance' })).toBeVisible();
+    await expect(page.getByTestId('empty-state')).toContainText('arrives in Sprint 10');
     await expect(
-      page.getByTestId('dashboard-nav').getByRole('link', { name: 'Quizzes' }),
+      page.getByTestId('dashboard-nav').getByRole('link', { name: 'Attendance' }),
     ).toHaveAttribute('aria-current', 'page');
   });
 
