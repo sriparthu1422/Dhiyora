@@ -23,6 +23,19 @@ pnpm build && pnpm test:e2e:web   # Playwright starts the built API and web app
 
 First Playwright run: `pnpm --filter @dhiyora/web exec playwright install chromium`.
 
+## Release and security suites (Sprint 12)
+
+| Suite                | Location                                         | What it proves                                                                                         |
+| -------------------- | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Layer 1 release gate | `apps/web/e2e/release-gate.spec.ts`              | The whole LMS journey, from sign-in to the quiz score, through the UI                                  |
+| Route sweep          | `apps/api/test/security/route-sweep.e2e-spec.ts` | Every route needs a session (except 5 reviewed public ones); every changing route needs the CSRF token |
+| Injection            | `apps/api/test/security/injection.e2e-spec.ts`   | SQL injection strings stay plain text; stored HTML comes back unchanged as JSON                        |
+| Hardening            | `apps/web/e2e/hardening.spec.ts`                 | Security headers, HTML shown as text, every dashboard page at phone and tablet sizes                   |
+| Backup drill         | `pnpm db:backup-drill`                           | A backup restores into a new database with identical row counts ([procedure](backup-and-restore.md))   |
+
+Tests named with an acceptance ID (e.g. `CLS-05`) belong to the catalogue in
+`.claude/rules/testing.md`. The mapping is in the release report.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes to `main`, `develop` and `feature/**`, and on pull requests:
@@ -30,5 +43,9 @@ format check → lint → typecheck → unit tests → build → API integration
 
 ## Test reports
 
-Each sprint's executed results are recorded in that sprint's final report. The Layer 1 release report
-is written to this folder in Sprint 12.
+Each sprint's executed results are recorded in that sprint's final report.
+
+- [Layer 1 release report](layer1-release-report.md): results, the 27 acceptance tests, the security
+  tests and the limitations to accept.
+- [Layer 1 manual checks](layer1-manual-checks.md): real Google sign-in and dashboards, run by the
+  owner.

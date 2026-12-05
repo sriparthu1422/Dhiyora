@@ -10,7 +10,12 @@ Contracts are defined in `packages/types` and validated with schemas in `package
 - **CSRF:** every `POST`/`PUT`/`PATCH`/`DELETE` must send the `X-CSRF-Token` header matching the
   `dhiyora_csrf` cookie (get one from `GET /api/auth/csrf`). Requests from another `Origin` are rejected.
   Failures return `403`.
-- **Rate limits:** 300 requests/min per client; sign-in 10/min. Exceeding returns `429`.
+- **Rate limits:** `429` when exceeded.
+  - **Per client address:** every request (`RATE_LIMIT_PER_MINUTE`, default 300/min) and sign-in
+    (10/min). The address is the one that connected, unless `TRUST_PROXY` names a proxy (ADR 0014).
+  - **Per signed-in account:** the stricter limits listed with each route (joining by code, uploads,
+    exports, attendance, account actions, quiz answers, notifications), so people sharing one
+    address do not share them (ADR 0015).
 - **Errors:** `{ "statusCode": number, "message": string, "error"?: string }`.
 - Design: [ADR 0005](../decisions/0005-authentication-sessions-csrf.md).
 

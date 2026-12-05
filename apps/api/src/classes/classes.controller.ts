@@ -31,7 +31,7 @@ import {
   Query,
   Req,
 } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { AccountRateLimit } from '../common/rate-limits.js';
 import type { Request } from 'express';
 import { RequirePermission } from '../access/require-permission.decorator.js';
 import type { AuthContext } from '../auth/auth.types.js';
@@ -254,7 +254,7 @@ export class JoinController {
   constructor(private readonly enrollments: EnrollmentsService) {}
 
   @Post('join')
-  @Throttle({ default: JOIN_RATE_LIMIT })
+  @AccountRateLimit(JOIN_RATE_LIMIT)
   async join(
     @CurrentAuth() auth: AuthContext,
     @Body(new ZodValidationPipe(joinClassSchema)) body: JoinClassRequest,

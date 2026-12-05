@@ -34,7 +34,7 @@ import {
   Put,
   Req,
 } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { AccountRateLimit } from '../common/rate-limits.js';
 import type { Request } from 'express';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth } from '../auth/decorators.js';
@@ -216,7 +216,7 @@ export class ClassQuizzesController {
   }
 
   @Put(':quizId/attempts/:attemptId/answers')
-  @Throttle({ default: ANSWER_RATE_LIMIT })
+  @AccountRateLimit(ANSWER_RATE_LIMIT)
   async save(
     @CurrentAuth() auth: AuthContext,
     @Param('classId') classId: string,

@@ -1,6 +1,6 @@
 import type { ClassResultsResponse, MyResultsResponse } from '@dhiyora/types';
 import { Controller, Get, Param, Req, Res } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { AccountRateLimit } from '../common/rate-limits.js';
 import type { Request, Response } from 'express';
 import { sendCsv } from '../admin/csv-response.js';
 import { EXPORT_RATE_LIMIT } from '../attendance/attendance.controller.js';
@@ -25,7 +25,7 @@ export class ResultsController {
 
   /** S11-4: the class's results as CSV (the class's teacher and school administrators). */
   @Get('classes/:classId/results/export')
-  @Throttle({ default: EXPORT_RATE_LIMIT })
+  @AccountRateLimit(EXPORT_RATE_LIMIT)
   async export(
     @CurrentAuth() auth: AuthContext,
     @Param('classId') classId: string,

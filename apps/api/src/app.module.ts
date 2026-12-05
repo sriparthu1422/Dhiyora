@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AccessModule } from './access/access.module.js';
 import { AdminModule } from './admin/admin.module.js';
 import { PermissionsGuard } from './access/permissions.guard.js';
@@ -13,6 +13,12 @@ import { AuthModule } from './auth/auth.module.js';
 import { ClassesModule } from './classes/classes.module.js';
 import { CsrfGuard } from './auth/csrf.guard.js';
 import { SessionGuard } from './auth/session.guard.js';
+import {
+  ACCOUNT_THROTTLER,
+  AccountThrottlerGuard,
+  ADDRESS_THROTTLER,
+  AddressThrottlerGuard,
+} from './common/rate-limits.js';
 import { type Env, validateEnv } from './config/env.js';
 import { EventsModule } from './events/domain-events.js';
 import { HealthModule } from './health/health.module.js';
@@ -35,11 +41,17 @@ import { ResultsModule } from './results/results.module.js';
       envFilePath: ['.env', '../../.env'],
       validate: validateEnv,
     }),
-    // Default limit for every route; sign-in routes use a stricter limit (see AuthController).
+    // Per address: the general limit for every route, and sign-in (see AuthController). Per account:
+    // only routes that declare @AccountRateLimit (ADR 0015); the limit here is never used.
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<Env, true>) => [
-        { ttl: 60_000, limit: config.get('RATE_LIMIT_PER_MINUTE', { infer: true }) },
+        {
+          name: ADDRESS_THROTTLER,
+          ttl: 60_000,
+          limit: config.get('RATE_LIMIT_PER_MINUTE', { infer: true }),
+        },
+        { name: ACCOUNT_THROTTLER, ttl: 60_000, limit: Number.MAX_SAFE_INTEGER },
       ],
     }),
     PrismaModule,
@@ -64,10 +76,12 @@ import { ResultsModule } from './results/results.module.js';
     AdminModule,
   ],
   providers: [
-    // Global guards run in this order: rate limit → CSRF → session → permissions.
-    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Global guards run in this order: per-address limits → CSRF → session → per-account limits
+    // → permissions.
+    { provide: APP_GUARD, useClass: AddressThrottlerGuard },
     { provide: APP_GUARD, useExisting: CsrfGuard },
     { provide: APP_GUARD, useExisting: SessionGuard },
+    { provide: APP_GUARD, useClass: AccountThrottlerGuard },
     { provide: APP_GUARD, useExisting: PermissionsGuard },
   ],
 })

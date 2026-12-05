@@ -27,7 +27,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { Throttle } from '@nestjs/throttler';
+import { AccountRateLimit } from '../common/rate-limits.js';
 import type { Request } from 'express';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth } from '../auth/decorators.js';
@@ -56,7 +56,7 @@ export class ClassMaterialsController {
   constructor(private readonly materials: MaterialsService) {}
 
   @Post()
-  @Throttle({ default: UPLOAD_RATE_LIMIT })
+  @AccountRateLimit(UPLOAD_RATE_LIMIT)
   @UseInterceptors(uploadInterceptor)
   async upload(
     @CurrentAuth() auth: AuthContext,

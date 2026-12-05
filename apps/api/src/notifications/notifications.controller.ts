@@ -6,7 +6,7 @@ import type {
 } from '@dhiyora/types';
 import { notificationsQuerySchema } from '@dhiyora/validation';
 import { Controller, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { AccountRateLimit } from '../common/rate-limits.js';
 import type { z } from 'zod';
 import type { AuthContext } from '../auth/auth.types.js';
 import { CurrentAuth } from '../auth/decorators.js';
@@ -38,14 +38,14 @@ export class NotificationsController {
 
   @Post('read-all')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: READ_RATE_LIMIT })
+  @AccountRateLimit(READ_RATE_LIMIT)
   markAllRead(@CurrentAuth() auth: AuthContext): Promise<ReadAllResponse> {
     return this.notifications.markAllRead(auth.user);
   }
 
   @Post(':id/read')
   @HttpCode(HttpStatus.OK)
-  @Throttle({ default: READ_RATE_LIMIT })
+  @AccountRateLimit(READ_RATE_LIMIT)
   async markRead(
     @CurrentAuth() auth: AuthContext,
     @Param('id') id: string,

@@ -851,6 +851,7 @@ function SubjectRow({ klass, subject }: { klass: ClassDetail; subject: SubjectSu
   const refresh = useRefreshClass(klass.id);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(subject.name);
+  const [confirming, setConfirming] = useState(false);
   const rename = useMutation({
     mutationFn: () => renameSubject(klass.id, subject.id, name),
     onSuccess: async () => {
@@ -862,6 +863,7 @@ function SubjectRow({ klass, subject }: { klass: ClassDetail; subject: SubjectSu
   const remove = useMutation({
     mutationFn: () => removeSubject(klass.id, subject.id),
     onSuccess: async () => {
+      setConfirming(false);
       toast.success(`Subject “${subject.name}” removed`);
       await refresh();
     },
@@ -915,8 +917,7 @@ function SubjectRow({ klass, subject }: { klass: ClassDetail; subject: SubjectSu
             <Button
               variant="ghost"
               size="sm"
-              disabled={remove.isPending}
-              onClick={() => remove.mutate()}
+              onClick={() => setConfirming(true)}
               aria-label={`Remove subject ${subject.name}`}
             >
               Remove
@@ -924,7 +925,34 @@ function SubjectRow({ klass, subject }: { klass: ClassDetail; subject: SubjectSu
           </div>
         )}
       </div>
-      <ActionError error={rename.error ?? remove.error} />
+      <ActionError error={rename.error} />
+      <Modal
+        open={confirming}
+        onOpenChange={(open) => {
+          if (!open) {
+            setConfirming(false);
+            remove.reset();
+          }
+        }}
+        title={`Remove the subject “${subject.name}”?`}
+        description="Materials, assignments and quizzes in this subject stay in the class, without a subject."
+        footer={
+          <>
+            <Button variant="outline" onClick={() => setConfirming(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => remove.mutate()}
+              disabled={remove.isPending}
+            >
+              {remove.isPending ? 'Removing…' : 'Remove subject'}
+            </Button>
+          </>
+        }
+      >
+        <ActionError error={remove.error} />
+      </Modal>
     </li>
   );
 }

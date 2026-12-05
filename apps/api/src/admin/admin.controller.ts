@@ -33,7 +33,7 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
-import { Throttle } from '@nestjs/throttler';
+import { AccountRateLimit } from '../common/rate-limits.js';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { RequirePermission } from '../access/require-permission.decorator.js';
@@ -84,7 +84,7 @@ export class AdminUsersController {
   @Post('users/:userId/suspend')
   @HttpCode(200)
   @RequirePermission('user.suspend')
-  @Throttle({ default: ACCOUNT_RATE_LIMIT })
+  @AccountRateLimit(ACCOUNT_RATE_LIMIT)
   suspend(
     @CurrentAuth() auth: AuthContext,
     @Param('userId') userId: string,
@@ -97,7 +97,7 @@ export class AdminUsersController {
   @Post('users/:userId/reactivate')
   @HttpCode(200)
   @RequirePermission('user.suspend')
-  @Throttle({ default: ACCOUNT_RATE_LIMIT })
+  @AccountRateLimit(ACCOUNT_RATE_LIMIT)
   reactivate(
     @CurrentAuth() auth: AuthContext,
     @Param('userId') userId: string,
@@ -109,7 +109,7 @@ export class AdminUsersController {
   @Post('schools/:schoolId/users/:userId/remove-role')
   @HttpCode(200)
   @RequirePermission('user.manage', { schoolParam: 'schoolId' })
-  @Throttle({ default: ACCOUNT_RATE_LIMIT })
+  @AccountRateLimit(ACCOUNT_RATE_LIMIT)
   removeRole(
     @CurrentAuth() auth: AuthContext,
     @Param('schoolId') schoolId: string,
@@ -155,7 +155,7 @@ export class ReportsController {
 
   @Get('reports/attendance/export')
   @RequirePermission('report.view', { schoolParam: 'schoolId' })
-  @Throttle({ default: EXPORT_RATE_LIMIT })
+  @AccountRateLimit(EXPORT_RATE_LIMIT)
   async exportAttendance(
     @CurrentAuth() auth: AuthContext,
     @Param('schoolId') schoolId: string,
@@ -184,7 +184,7 @@ export class ReportsController {
 
   @Get('reports/results/export')
   @RequirePermission('report.view', { schoolParam: 'schoolId' })
-  @Throttle({ default: EXPORT_RATE_LIMIT })
+  @AccountRateLimit(EXPORT_RATE_LIMIT)
   async exportResults(
     @CurrentAuth() auth: AuthContext,
     @Param('schoolId') schoolId: string,
