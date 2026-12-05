@@ -366,6 +366,7 @@ model Subject {
 
   assignments Assignment[]
   quizzes     Quiz[]
+  files       File[]
 
   @@unique([classId, name])
   @@unique([id, schoolId])
@@ -582,7 +583,15 @@ model File {
   originalName String
   mimeType     String
   sizeBytes    Int
+  /// Study materials (Sprint 7): title shown to students, optional description and subject.
+  title        String?
+  description  String?
+  subjectId    String?
+  /// Whether students may download the file (S7-5). Viewing in the browser is always allowed.
+  downloadable Boolean        @default(true)
   createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @default(now()) @updatedAt
+  /// Soft delete (S7-6): the stored object is removed, the row stays for the audit history.
   deletedAt    DateTime?
 
   school     School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
@@ -590,9 +599,12 @@ model File {
   class      Class?      @relation(fields: [classId], references: [id], onDelete: Restrict)
   assignment Assignment? @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
   submission Submission? @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  /// Removing a subject keeps its materials (they lose the subject label).
+  subject    Subject?    @relation(fields: [subjectId], references: [id], onDelete: SetNull)
 
   @@index([schoolId])
-  @@index([classId])
+  @@index([classId, purpose])
+  @@index([subjectId])
   @@index([assignmentId])
   @@index([submissionId])
 }

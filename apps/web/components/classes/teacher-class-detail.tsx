@@ -65,10 +65,20 @@ import {
   revokeClassInvitation,
   updateClass,
 } from '@/lib/api/classes';
+import { ClassMaterialsCard } from '../materials/materials';
 import { ActionError, ClassCode, EnrollmentBadge, shortDate } from './shared';
 
+const TABS = ['overview', 'students', 'requests', 'subjects', 'materials'] as const;
+
 /** Teacher dashboard → a class (Phase 1.6 teacher features). */
-export function TeacherClassDetail({ classId }: { classId: string }) {
+export function TeacherClassDetail({
+  classId,
+  initialTab,
+}: {
+  classId: string;
+  /** From `?tab=` (e.g. the Study materials page links to the Materials tab). */
+  initialTab?: string;
+}) {
   const klass = useQuery({
     queryKey: classKeys.detail(classId),
     queryFn: () => fetchClass(classId),
@@ -116,12 +126,14 @@ export function TeacherClassDetail({ classId }: { classId: string }) {
         }
       />
       {canTeach ? (
-        <Tabs defaultValue="overview" className="gap-4">
-          <TabsList>
+        <Tabs defaultValue={TABS.find((t) => t === initialTab) ?? 'overview'} className="gap-4">
+          {/* Five tabs: on phones the row scrolls sideways instead of running off the screen. */}
+          <TabsList className="max-w-full justify-start overflow-x-auto">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="students">Students ({data.manage!.counts.students})</TabsTrigger>
             <TabsTrigger value="requests">Requests{pending > 0 ? ` (${pending})` : ''}</TabsTrigger>
             <TabsTrigger value="subjects">Subjects ({data.subjects.length})</TabsTrigger>
+            <TabsTrigger value="materials">Materials</TabsTrigger>
           </TabsList>
           <TabsContent value="overview" className="space-y-4">
             <OverviewTab klass={data} />
@@ -134,6 +146,9 @@ export function TeacherClassDetail({ classId }: { classId: string }) {
           </TabsContent>
           <TabsContent value="subjects">
             <SubjectsTab klass={data} />
+          </TabsContent>
+          <TabsContent value="materials">
+            <ClassMaterialsCard klass={data} manage />
           </TabsContent>
         </Tabs>
       ) : (

@@ -15,6 +15,8 @@ describe('validateEnv', () => {
       GOOGLE_CLIENT_ID: base.GOOGLE_CLIENT_ID,
       SESSION_TTL_HOURS: 168,
       AUTH_TEST_MODE: false,
+      STORAGE_DRIVER: 'local',
+      LOCAL_STORAGE_DIR: '.storage',
     });
   });
 
@@ -57,5 +59,32 @@ describe('validateEnv', () => {
   it('bounds SESSION_TTL_HOURS', () => {
     expect(validateEnv({ ...base, SESSION_TTL_HOURS: '12' }).SESSION_TTL_HOURS).toBe(12);
     expect(() => validateEnv({ ...base, SESSION_TTL_HOURS: '0' })).toThrow(/SESSION_TTL_HOURS/);
+  });
+
+  it('requires Google Cloud Storage in production and a bucket for the gcs driver (S7-1)', () => {
+    expect(() => validateEnv({ ...base, NODE_ENV: 'production' })).toThrow(
+      /STORAGE_DRIVER must be gcs in production/,
+    );
+    expect(() => validateEnv({ ...base, STORAGE_DRIVER: 'gcs' })).toThrow(/GCS_BUCKET is required/);
+    expect(
+      validateEnv({
+        ...base,
+        NODE_ENV: 'production',
+        STORAGE_DRIVER: 'gcs',
+        GCS_BUCKET: 'dhiyora-files',
+      }).GCS_BUCKET,
+    ).toBe('dhiyora-files');
+    // Empty values copied from .env.example mean "not set".
+    const blank = validateEnv({
+      ...base,
+      STORAGE_SIGNING_SECRET: '',
+      GCS_BUCKET: '',
+      GCS_PROJECT_ID: '',
+    });
+    expect(blank.GCS_BUCKET).toBeUndefined();
+    expect(blank.STORAGE_SIGNING_SECRET).toBeUndefined();
+    expect(() => validateEnv({ ...base, STORAGE_SIGNING_SECRET: 'short' })).toThrow(
+      /STORAGE_SIGNING_SECRET/,
+    );
   });
 });

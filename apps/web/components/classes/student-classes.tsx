@@ -16,17 +16,12 @@ import {
   toast,
 } from '@dhiyora/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowLeftIcon,
-  BookMarkedIcon,
-  BookOpenIcon,
-  FolderOpenIcon,
-  MailIcon,
-} from 'lucide-react';
+import { ArrowLeftIcon, BookMarkedIcon, BookOpenIcon, MailIcon } from 'lucide-react';
 import Link from 'next/link';
 import { fetchMyInvitations, respondToInvitation } from '@/lib/api/access';
 import { ApiError } from '@/lib/api/client';
 import { classKeys, fetchClass, fetchMyEnrollments } from '@/lib/api/classes';
+import { ClassMaterialsCard } from '../materials/materials';
 import { JoinClassCard } from './join-class-card';
 import { ActionError, EnrollmentBadge, shortDate } from './shared';
 
@@ -263,11 +258,7 @@ export function StudentClassDetail({ classId }: { classId: string }) {
           )}
         </CardContent>
       </Card>
-      <EmptyState
-        icon={<FolderOpenIcon aria-hidden />}
-        title="Class materials are on their way"
-        description="Study materials for this class arrive in Sprint 7."
-      />
+      <ClassMaterialsCard klass={data} manage={false} />
     </>
   );
 }

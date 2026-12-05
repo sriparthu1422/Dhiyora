@@ -31,6 +31,24 @@ export async function signIn(
     patch: (path: string, body: object) =>
       agent.patch(`/api${path}`).set(CSRF_HEADER, csrf).send(body),
     delete: (path: string) => agent.delete(`/api${path}`).set(CSRF_HEADER, csrf),
+    /** Multipart upload: text fields plus one file in the `file` field. */
+    upload: (
+      path: string,
+      fields: Record<string, string>,
+      file?: { content: Buffer; name: string; contentType?: string },
+    ) => {
+      let req = agent.post(`/api${path}`).set(CSRF_HEADER, csrf);
+      for (const [key, value] of Object.entries(fields)) req = req.field(key, value);
+      if (file) {
+        req = req.attach('file', file.content, {
+          filename: file.name,
+          contentType: file.contentType ?? 'application/octet-stream',
+        });
+      }
+      return req;
+    },
+    /** A GET without the session (e.g. following a signed file link from elsewhere). */
+    anonymous: (url: string) => request(app.getHttpServer()).get(url),
     roles: async () => meResponseSchema.parse((await agent.get('/api/auth/me')).body).user.roles,
   };
 }

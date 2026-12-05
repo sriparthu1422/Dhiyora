@@ -162,3 +162,20 @@ check access to that class on the server: a user who may not see the class gets 
 
 Accepting a class invitation (`POST /api/me/invitations/:id/accept`) enrolls you in the class; `409` if
 the class is archived.
+
+## Study materials (Sprint 7)
+
+Design: [ADR 0009](../decisions/0009-study-materials-and-file-storage.md). Class access rules as above
+(other schools and non-members get `404`).
+
+| Method and path                                    | Who                          | Purpose                                                                                                                                                                                                                                        |
+| -------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/classes/:classId/materials`             | class teacher, 30/min        | Multipart: `file` plus `title`, `description?`, `subjectId?`, `published?`, `downloadable?` ("true"/"false") → `201 { material }`. `400` invalid form, `413` too large, `415` type not allowed or content does not match, `409` archived class |
+| `GET /api/classes/:classId/materials`              | teacher, admin, student      | `{ materials }`: everything for staff, published only for students                                                                                                                                                                             |
+| `PATCH /api/classes/:classId/materials/:id`        | class teacher                | Body `{ title?, description?, subjectId?, downloadable?, published? }` → `{ material }`                                                                                                                                                        |
+| `DELETE /api/classes/:classId/materials/:id`       | class teacher                | `204`; removes the stored file, keeps the record for the audit log                                                                                                                                                                             |
+| `GET /api/classes/:classId/materials/:id/view`     | teacher, admin, student      | `302` to a 5-minute link that shows the file (PDF, images, video; other types download)                                                                                                                                                        |
+| `GET /api/classes/:classId/materials/:id/download` | teacher, admin, student      | `302` to a 5-minute download link; `403` for students when download is not allowed                                                                                                                                                             |
+| `GET /api/me/teaching-materials`                   | teacher                      | `{ materials }` in the classes you teach, each with `class`                                                                                                                                                                                    |
+| `GET /api/me/materials`                            | student                      | `{ materials }`: published materials of your active classes                                                                                                                                                                                    |
+| `GET /api/files/local/:token`                      | _Public_ (local driver only) | Serves a file for a signed local link; `404` if invalid or expired, or with the `gcs` driver                                                                                                                                                   |

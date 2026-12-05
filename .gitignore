@@ -16,6 +16,9 @@ apps/api/src/generated/
 # Turborepo
 .turbo/
 
+# Uploaded files of the local storage driver (development)
+.storage/
+
 # Environment files (never commit secrets)
 .env
 .env.*

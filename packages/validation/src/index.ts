@@ -29,3 +29,19 @@ export {
   subjectSchema,
   updateClassSchema,
 } from './classes.js';
+export {
+  checkMaterialFile,
+  fileExtension,
+  formatFileSize,
+  MATERIAL_ACCEPT,
+  MATERIAL_FILE_TYPES,
+  MATERIAL_MAX_DOCUMENT_BYTES,
+  MATERIAL_MAX_VIDEO_BYTES,
+  materialDetailsSchema,
+  materialTitleSchema,
+  materialTypeForMime,
+  materialTypeForName,
+  updateMaterialSchema,
+  uploadMaterialFieldsSchema,
+} from './materials.js';
+export type { MaterialFileType } from './materials.js';

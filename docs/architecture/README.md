@@ -38,3 +38,9 @@ Shared packages are compiled to `dist/` (ESM + type declarations); Turborepo bui
 - `PrismaModule` is global and provides the single `PrismaService`.
 - Configuration is validated at startup (`src/config/env.ts`); the API refuses to start on invalid values.
 - `setupApp()` holds global HTTP configuration shared by `main.ts` and the integration tests.
+
+## File storage
+
+Uploaded files (study materials from Sprint 7) are kept in private storage behind the `FileStorage`
+interface: a local folder in development and tests, Google Cloud Storage in production. Users get
+5-minute signed links after the API checks their access. See [file-storage.md](file-storage.md).
