@@ -14,6 +14,8 @@ export interface HealthResponse {
   service: 'dhiyora-api';
   checks: {
     database: HealthCheckStatus;
+    /** Redis, used for background jobs such as notifications (Sprint 10). */
+    redis: HealthCheckStatus;
   };
   /** ISO-8601 timestamp of when the check ran. */
   timestamp: string;

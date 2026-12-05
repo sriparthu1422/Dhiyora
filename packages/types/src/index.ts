@@ -142,3 +142,23 @@ export type {
   ResultItem,
   ResultKind,
 } from './results.js';
+export type {
+  AttendanceMark,
+  AttendanceSheetResponse,
+  AttendanceSheetRow,
+  AttendanceStatus,
+  AttendanceSummaryResponse,
+  AttendanceSummaryRow,
+  AttendanceTotals,
+  MyAttendanceRecord,
+  MyAttendanceResponse,
+  MyClassAttendance,
+  SaveAttendanceRequest,
+} from './attendance.js';
+export type {
+  NotificationsResponse,
+  NotificationType,
+  NotificationView,
+  ReadAllResponse,
+  UnreadCountResponse,
+} from './notifications.js';

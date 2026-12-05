@@ -250,6 +250,8 @@ model School {
   /// Short unique code, e.g. `greenfield-high`.
   code      String       @unique
   status    SchoolStatus @default(ACTIVE)
+  /// IANA time zone (S10-3): attendance dates and "today" are in the school's local time.
+  timezone  String       @default("Asia/Kolkata")
   createdAt DateTime     @default(now())
   updatedAt DateTime     @updatedAt
 
@@ -639,6 +641,7 @@ model Attendance {
   markedBy User           @relation("AttendanceMarkedBy", fields: [markedById], references: [id], onDelete: Restrict)
 
   @@unique([classId, studentId, date])
+  @@index([classId, date])
   @@index([schoolId])
   @@index([studentId])
 }
@@ -650,13 +653,17 @@ model Notification {
   schoolId  String?
   type      NotificationType
   payload   Json             @default("{}")
+  /// What the notification is about (e.g. `assignment.published:<id>`): one per user (S10-7).
+  dedupeKey String?
   readAt    DateTime?
   createdAt DateTime         @default(now())
 
   user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
   school School? @relation(fields: [schoolId], references: [id], onDelete: Restrict)
 
+  @@unique([userId, dedupeKey])
   @@index([userId, readAt])
+  @@index([userId, createdAt])
 }
 
 /// History of important activity (sensitive administrative changes).

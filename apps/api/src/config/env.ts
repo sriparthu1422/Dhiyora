@@ -19,6 +19,16 @@ export const envSchema = z
       .refine((value) => /^postgres(ql)?:\/\//.test(value), {
         message: 'DATABASE_URL must be a PostgreSQL connection string',
       }),
+    /**
+     * Redis for background jobs (Sprint 10, S10-7): notifications and the 15-minute sweep. If Redis is
+     * down the API still serves requests; notifications wait until it is back.
+     */
+    REDIS_URL: z
+      .string()
+      .default('redis://localhost:6379')
+      .refine((value) => /^rediss?:\/\/[^/\s]+/.test(value), {
+        message: 'REDIS_URL must be a redis:// or rediss:// URL',
+      }),
     /** OAuth 2.0 Web client ID from Google Cloud Console. Not a secret, but never hardcoded. */
     GOOGLE_CLIENT_ID: z
       .string()

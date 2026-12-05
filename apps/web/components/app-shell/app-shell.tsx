@@ -39,6 +39,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { signOut } from '@/lib/api/auth';
+import { NotificationBell } from '../notifications/notifications';
 import { DASHBOARDS, type DashboardRole, dashboardPath, dashboardsFor } from '@/lib/navigation';
 
 function initials(name: string): string {
@@ -82,6 +83,7 @@ export function AppShell({ role, children }: { role: DashboardRole; children: Re
           end={
             <>
               <DashboardSwitcher current={role} allowed={allowed} />
+              <NotificationBell role={role} />
               <ThemeToggle />
               <UserMenu user={user} />
             </>

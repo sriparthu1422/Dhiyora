@@ -17,7 +17,15 @@ describe('validateEnv', () => {
       AUTH_TEST_MODE: false,
       STORAGE_DRIVER: 'local',
       LOCAL_STORAGE_DIR: '.storage',
+      REDIS_URL: 'redis://localhost:6379',
     });
+  });
+
+  it('accepts redis:// and rediss:// URLs only for REDIS_URL (S10-7)', () => {
+    expect(validateEnv({ ...base, REDIS_URL: 'rediss://cache.example:6380' }).REDIS_URL).toBe(
+      'rediss://cache.example:6380',
+    );
+    expect(() => validateEnv({ ...base, REDIS_URL: 'http://localhost:6379' })).toThrow(/REDIS_URL/);
   });
 
   it('coerces API_PORT from a string', () => {

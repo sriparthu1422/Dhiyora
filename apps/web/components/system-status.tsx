@@ -12,11 +12,11 @@ const BADGE: Record<RowState, { variant: 'info' | 'success' | 'error'; text: str
   unavailable: { variant: 'error', text: 'Unavailable' },
 };
 
-function StatusRow({ label, state }: { label: string; state: RowState }) {
+function StatusRow({ label, id, state }: { label: string; id: string; state: RowState }) {
   return (
     <li className="flex items-center justify-between rounded-lg border border-border px-4 py-3">
       <span className="font-medium">{label}</span>
-      <Badge variant={BADGE[state].variant} data-testid={`status-${label.toLowerCase()}`}>
+      <Badge variant={BADGE[state].variant} data-testid={`status-${id}`}>
         {BADGE[state].text}
       </Badge>
     </li>
@@ -36,6 +36,11 @@ export function SystemStatus() {
     : data?.checks.database === 'up'
       ? 'connected'
       : 'unavailable';
+  const jobs: RowState = isPending
+    ? 'checking'
+    : data?.checks.redis === 'up'
+      ? 'connected'
+      : 'unavailable';
 
   return (
     <Card>
@@ -46,9 +51,10 @@ export function SystemStatus() {
       </CardHeader>
       <CardContent>
         <ul className="space-y-2">
-          <StatusRow label="Web" state="connected" />
-          <StatusRow label="API" state={api} />
-          <StatusRow label="Database" state={database} />
+          <StatusRow label="Web" id="web" state="connected" />
+          <StatusRow label="API" id="api" state={api} />
+          <StatusRow label="Database" id="database" state={database} />
+          <StatusRow label="Background jobs" id="jobs" state={jobs} />
         </ul>
       </CardContent>
     </Card>

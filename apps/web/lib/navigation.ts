@@ -88,7 +88,7 @@ export const DASHBOARDS: Record<DashboardRole, DashboardConfig> = {
         title: 'Attendance',
         description: 'Mark attendance and export reports.',
         icon: CalendarCheckIcon,
-        availableIn: 'Sprint 10',
+        availableIn: null,
       },
       {
         slug: 'materials',
@@ -172,7 +172,7 @@ export const DASHBOARDS: Record<DashboardRole, DashboardConfig> = {
         title: 'Attendance',
         description: 'Your attendance history.',
         icon: CalendarCheckIcon,
-        availableIn: 'Sprint 10',
+        availableIn: null,
       },
       {
         slug: 'live-classes',

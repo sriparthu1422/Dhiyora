@@ -12,7 +12,7 @@ function fakeFetch(status: number, body: unknown) {
 const okBody = {
   status: 'ok',
   service: 'dhiyora-api',
-  checks: { database: 'up' },
+  checks: { database: 'up', redis: 'up' },
   timestamp: '2026-11-28T10:00:00.000Z',
 };
 
@@ -28,7 +28,7 @@ describe('fetchHealth', () => {
   });
 
   it('returns a degraded body on 503', async () => {
-    const degraded = { ...okBody, status: 'degraded', checks: { database: 'down' } };
+    const degraded = { ...okBody, status: 'degraded', checks: { database: 'down', redis: 'up' } };
     await expect(fetchHealth(fakeFetch(503, degraded))).resolves.toEqual(degraded);
   });
 

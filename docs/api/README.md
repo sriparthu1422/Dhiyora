@@ -25,12 +25,14 @@ Contracts are defined in `packages/types` and validated with schemas in `package
 {
   "status": "ok",
   "service": "dhiyora-api",
-  "checks": { "database": "up" },
+  "checks": { "database": "up", "redis": "up" },
   "timestamp": "2026-11-28T10:00:00.000Z"
 }
 ```
 
-Error details are logged server-side and never returned. Contract: `HealthResponse`.
+`redis` (Sprint 10) is the background-job store; while it is down the API still serves requests and
+notifications wait. Error details are logged server-side and never returned. Contract:
+`HealthResponse`.
 
 ## Authentication
 
@@ -239,3 +241,36 @@ never receive correct answers before the quiz closes.
 | ----------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------- |
 | `GET /api/classes/:classId/results` | class teacher, admin | `{ class, items, rows }`: published assignments and quizzes × students; returned marks and best quiz scores |
 | `GET /api/me/results`               | student              | `{ classes }`: your returned assignment marks and best quiz scores per active class                         |
+
+## Attendance (Sprint 10)
+
+Dates are `YYYY-MM-DD` in the school's time zone (`School.timezone`, default `Asia/Kolkata`). Future
+dates are rejected (`400`). Anyone outside the class or school gets `404`; archived classes are
+read-only (`409`).
+
+| Endpoint                                               | Who                         | Notes                                                                                                                       |
+| ------------------------------------------------------ | --------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/classes/:classId/attendance?date=`           | class teacher, admin (view) | Marking sheet for a day (default today): `{ class, date, today, timezone, marked, updatedAt, canMark, rows }`               |
+| `PUT /api/classes/:classId/attendance/:date`           | class teacher               | `{ records: [{ studentId, status, note? }] }` for current students; returns the sheet; 60/minute; audited with before/after |
+| `GET /api/classes/:classId/attendance/summary?from&to` | class teacher, admin        | Totals and rate per student over at most 366 days; `daysMarked`                                                             |
+| `GET /api/classes/:classId/attendance/export?from&to`  | class teacher               | `text/csv` download (Date, Student, Email, Status, Note), formula-safe; 20/minute; audited                                  |
+| `GET /api/me/attendance`                               | student                     | `{ classes }`: your own records (newest first) and totals per active class                                                  |
+
+Statuses: `PRESENT`, `ABSENT`, `LATE`, `EXCUSED`. Rate = (present + late) ÷ (present + late +
+absent); excused days are left out.
+
+## Notifications (Sprint 10)
+
+Your own in-app notifications only; another user's notification is `404`. They are sent by
+background jobs (BullMQ on Redis) after the change is saved: assignment published, assignment due
+within 24 hours (students who have not handed in), quiz published, work returned.
+
+| Endpoint                              | Notes                                                                                 |
+| ------------------------------------- | ------------------------------------------------------------------------------------- |
+| `GET /api/notifications?before&limit` | `{ notifications, nextCursor, unreadCount }`, newest first; `limit` 1–50 (default 20) |
+| `GET /api/notifications/unread-count` | `{ count }` (the bell polls it every 60 seconds)                                      |
+| `POST /api/notifications/:id/read`    | `{ notification }`; marking again keeps the first read time; 120/minute               |
+| `POST /api/notifications/read-all`    | `{ updated }`; 120/minute                                                             |
+
+Each notification has `type`, `title`, `message`, `link` (a student page), `dueAt`, `createdAt` and
+`readAt`; the text is built on the server.

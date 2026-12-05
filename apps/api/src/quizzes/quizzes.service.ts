@@ -20,6 +20,7 @@ import {
 import { can, hasSchoolRole } from '../access/permissions.js';
 import { AuditService } from '../audit/audit.service.js';
 import type { RequestContext } from '../auth/auth.types.js';
+import { DomainEvents } from '../events/domain-events.js';
 import { ClassAccessService, type ClassWithRelations } from '../classes/class-access.service.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -57,6 +58,7 @@ export class QuizzesService {
     private readonly access: ClassAccessService,
     private readonly marking: QuizMarkingService,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   // ── Viewing ──────────────────────────────────────────────────────────
@@ -581,6 +583,9 @@ export class QuizzesService {
         tx,
       );
     });
+    if (status === 'PUBLISHED') {
+      this.events.publish('QuizPublished', { quizId, classId: klass.id, schoolId: klass.schoolId });
+    }
   }
 
   /** Attempt counts per quiz, and active students per class. */
