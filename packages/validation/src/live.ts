@@ -1,8 +1,11 @@
 import type {
+  MuteParticipantRequest,
+  RaiseHandRequest,
   ScheduleLiveSessionRequest,
   SendClassroomMessageRequest,
   UpdateClassroomChatRequest,
   UpdateLiveSessionRequest,
+  UpdateStudentAccessRequest,
 } from '@dhiyora/types';
 import { z } from 'zod';
 import { assignmentTitleSchema } from './assignments.js';
@@ -97,3 +100,31 @@ export const sendClassroomMessageSchema = z.object({
 export const updateClassroomChatSchema = z
   .object({ studentChatEnabled: z.boolean({ message: 'Choose on or off' }) })
   .strict() satisfies z.ZodType<UpdateClassroomChatRequest, unknown>;
+
+// ── Classroom controls (Sprint 16, ADR 0019) ────────────────────────────
+
+const onOff = z.boolean({ message: 'Choose on or off' });
+
+/** PUT /api/live-sessions/:id/hand */
+export const raiseHandSchema = z.object({ raised: onOff }).strict() satisfies z.ZodType<
+  RaiseHandRequest,
+  unknown
+>;
+
+/** POST /api/live-sessions/:id/participants/:userId/mute */
+export const muteParticipantSchema = z
+  .object({ source: z.enum(['microphone', 'camera'], { message: 'Choose microphone or camera' }) })
+  .strict() satisfies z.ZodType<MuteParticipantRequest, unknown>;
+
+/** PATCH /api/live-sessions/:id/participants/:userId — at least one setting. */
+export const updateStudentAccessSchema = z
+  .object({
+    microphoneAllowed: onOff.optional(),
+    cameraAllowed: onOff.optional(),
+    screenShareAllowed: onOff.optional(),
+    chatAllowed: onOff.optional(),
+  })
+  .strict()
+  .refine((value) => Object.values(value).some((v) => v !== undefined), {
+    message: 'Nothing to update',
+  }) satisfies z.ZodType<UpdateStudentAccessRequest, unknown>;

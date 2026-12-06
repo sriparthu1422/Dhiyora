@@ -161,6 +161,15 @@ are saved in `ClassroomMessage` before they are sent into the room, so the histo
 the live connection. A message the teacher removes keeps its row (`deletedAt`, `deletedById`); the
 API no longer returns its text.
 
+Sprint 16 (ADR 0019, migration `20261220090000_classroom_controls`) adds the classroom controls to
+`LiveSessionParticipant`: `handRaisedAt`; what the teacher lets the student use
+(`microphoneAllowed`, `cameraAllowed`, `chatAllowed`, all on by default, and `screenShareAllowed`,
+off by default); and `blockedAt` / `blockedById` for a student the teacher removed from the session
+(they can't join it again until let back in). `LiveSessionEventType` gains `HAND_RAISED`,
+`HAND_LOWERED`, `PARTICIPANT_MUTED`, `PERMISSIONS_CHANGED` and `PARTICIPANT_READMITTED`. The
+teacher may act before LiveKit reports a student, so the API creates the participant row when
+needed.
+
 ## Roles and permissions
 
 Defined in [`apps/api/src/database/permission-catalogue.ts`](../../apps/api/src/database/permission-catalogue.ts)

@@ -51,12 +51,16 @@ use it.
 | Screen share, chat  | `apps/web/e2e/screen-share-chat.spec.ts`       | LIVE-07; CHAT-01, CHAT-02 (reload), XSS, removing messages, student chat off, reading after the class           |
 | Chat helpers (unit) | `apps/web/lib/live-chat.spec.ts`               | Merging, reading room events (only the server's shapes), applying them, screen sharing on computers only        |
 | Live media (unit)   | `apps/web/lib/live-media.spec.ts`              | Device error messages, signal labels, tile order, remembered devices, video quality by role                     |
+| Controls (API)      | `apps/api/test/live/live-controls.e2e-spec.ts` | LIVE-08, LIVE-09 via the API; permissions in room passes; one screen sharer; chat per student; remove; INT-10   |
+| Controls (UI)       | `apps/web/e2e/classroom-controls.spec.ts`      | LIVE-08, LIVE-09, locked microphone (also after reload), chat per student, student screen share, remove/let in  |
+| Controls (unit)     | `apps/web/lib/live-controls.spec.ts`           | Reading controls events (only the server's shapes), applying them, raised hands in order, lock messages         |
 
 Playwright runs the full Chromium build with Chrome's simulated camera and microphone
 (`--use-fake-device-for-media-stream`); each test grants or refuses the camera and microphone itself.
 The screen sharing test gives the teacher's page a moving test pattern in place of a real screen,
 because the CI machine (Linux, no display) has no screen to capture. Everything after the browser's
-picker is real: publishing to LiveKit and the student's view.
+picker is real: publishing to LiveKit and the student's view. The classroom controls test does the
+same for a student, and shows that taking the permission away stops the screen on LiveKit's side.
 
 ## Continuous integration
 

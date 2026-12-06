@@ -2,9 +2,13 @@
 
 import {
   CLASSROOM_CHAT_TOPIC,
+  CLASSROOM_CONTROLS_TOPIC,
   type ClassroomChatEvent,
+  type ClassroomControlsEvent,
   type ClassroomMessagesResponse,
+  type LiveControlsResponse,
   type LiveSessionDetail,
+  type LiveStudentControls,
 } from '@dhiyora/types';
 import {
   Alert,
@@ -20,6 +24,7 @@ import {
   ErrorState,
   LoadingState,
   PageHeader,
+  toast,
 } from '@dhiyora/ui';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -34,13 +39,27 @@ import {
   Track,
   VideoPresets,
 } from 'livekit-client';
-import { ArrowLeftIcon, MessageSquareIcon, MicOffIcon, UsersIcon, Volume2Icon } from 'lucide-react';
+import {
+  ArrowLeftIcon,
+  LockIcon,
+  MessageSquareIcon,
+  MicOffIcon,
+  UsersIcon,
+  Volume2Icon,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api/client';
-import { fetchLiveSession, joinLiveSession, liveKeys } from '@/lib/api/live';
-import { applyChatEvent, canShareScreen, parseChatEvent } from '@/lib/live-chat';
+import { fetchControls, fetchLiveSession, joinLiveSession, liveKeys } from '@/lib/api/live';
+import { applyChatEvent, canShareScreen, parseChatEvent, withChatAllowed } from '@/lib/live-chat';
+import {
+  applyControlsEvent,
+  lockedText,
+  parseControlsEvent,
+  raisedHands,
+  removedStudents,
+} from '@/lib/live-controls';
 import {
   type DeviceKind,
   type DevicePrefs,
@@ -55,6 +74,14 @@ import {
 } from '@/lib/live-media';
 import { errorText } from '../classes/shared';
 import { ChatPanel } from './chat';
+import {
+  MuteEveryoneButton,
+  RaiseHandButton,
+  RaisedHands,
+  RemovedStudents,
+  StudentActions,
+  useTeacherControls,
+} from './controls';
 import { EndClassButton } from './live-classes';
 import {
   DevicePicker,
@@ -149,6 +176,21 @@ function roomOptions(role: Role, prefs: DevicePrefs): RoomOptions {
 }
 
 const NO_DEVICES: Devices = { videoinput: [], audioinput: [], audiooutput: [] };
+
+/** A student nobody has given settings yet: the defaults (D2: no screen). */
+function defaultStudent(person: Person): LiveStudentControls {
+  return {
+    userId: person.identity,
+    name: person.name,
+    connected: true,
+    handRaisedAt: null,
+    microphoneAllowed: true,
+    cameraAllowed: true,
+    screenShareAllowed: false,
+    chatAllowed: true,
+    blocked: false,
+  };
+}
 
 async function listDevices(): Promise<Devices> {
   const list = (kind: MediaDeviceKind) =>
@@ -276,12 +318,48 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
   const [sharingBusy, setSharingBusy] = useState(false);
   const [unread, setUnread] = useState(0);
   const chatRef = useRef<HTMLDivElement>(null);
+  // Classroom controls (Sprint 16): raised hands, what each student may use, removals.
+  const controls = useQuery({
+    queryKey: liveKeys.controls(session.id),
+    queryFn: () => fetchControls(session.id),
+  });
+  const teacherControls = useTeacherControls(session.id);
+  // Read inside callbacks: what the teacher currently lets this student use.
+  const mineRef = useRef<LiveControlsResponse['me']>(null);
+  useEffect(() => {
+    mineRef.current = controls.data?.me ?? null;
+  }, [controls.data]);
 
   /** Chat events the API sent into the room (Sprint 15, D1), applied to the chat's query. */
   const onChat = useCallback(
     (event: ClassroomChatEvent) => {
       queryClient.setQueryData<ClassroomMessagesResponse>(liveKeys.chat(session.id), (data) =>
         data ? applyChatEvent(data, event, session.id) : data,
+      );
+    },
+    [queryClient, session.id],
+  );
+
+  /** Controls events the API sent to this person only (Sprint 16), applied to the controls. */
+  const onControls = useCallback(
+    (event: ClassroomControlsEvent) => {
+      if (event.type === 'muted') {
+        toast.info(`The teacher turned off your ${event.source}.`);
+        return;
+      }
+      const key = liveKeys.controls(session.id);
+      const before = queryClient.getQueryData<LiveControlsResponse>(key);
+      if (event.type === 'student' && event.student.handRaisedAt && before?.students) {
+        const was = before.students.find((s) => s.userId === event.student.userId);
+        if (!was?.handRaisedAt) toast.info(`${event.student.name} raised their hand.`);
+      }
+      if (event.type === 'access') {
+        queryClient.setQueryData<ClassroomMessagesResponse>(liveKeys.chat(session.id), (data) =>
+          data ? withChatAllowed(data, event.me.chatAllowed) : data,
+        );
+      }
+      queryClient.setQueryData<LiveControlsResponse>(key, (data) =>
+        data ? applyControlsEvent(data, event) : data,
       );
     },
     [queryClient, session.id],
@@ -327,7 +405,18 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
         if (on) void refreshDevices(room);
       } catch (error) {
         wanted.current[kind] = false;
-        if (roomRef.current === room) setDeviceIssue(deviceProblem(error, kind));
+        if (roomRef.current !== room) return;
+        // Sprint 16: LiveKit refuses a device the teacher has turned off for this student.
+        const allowed =
+          kind === 'camera' ? mineRef.current?.cameraAllowed : mineRef.current?.microphoneAllowed;
+        setDeviceIssue(
+          on && allowed === false
+            ? {
+                title: `The teacher has turned off your ${kind}`,
+                description: 'You can use it again when the teacher allows it.',
+              }
+            : deviceProblem(error, kind),
+        );
       } finally {
         if (roomRef.current === room) {
           setBusy(null);
@@ -360,16 +449,24 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
       .on(RoomEvent.LocalTrackUnpublished, update)
       .on(RoomEvent.ActiveSpeakersChanged, update)
       .on(RoomEvent.ConnectionQualityChanged, update)
+      .on(RoomEvent.ParticipantPermissionsChanged, update)
       .on(RoomEvent.Reconnected, () => {
         update();
-        // Messages sent while the connection was down are read from the saved history.
+        // Messages and controls changed while the connection was down are read again.
         void queryClient.invalidateQueries({ queryKey: liveKeys.chat(session.id) });
+        void queryClient.invalidateQueries({ queryKey: liveKeys.controls(session.id) });
       })
       .on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
-        // Chat comes only from the API (the server has no participant); anything else is ignored.
-        if (topic !== CLASSROOM_CHAT_TOPIC || participant || cancelled) return;
-        const event = parseChatEvent(payload);
-        if (event) onChat(event);
+        // Chat and controls come only from the API (the server has no participant); anything
+        // else is ignored.
+        if (participant || cancelled) return;
+        if (topic === CLASSROOM_CHAT_TOPIC) {
+          const event = parseChatEvent(payload);
+          if (event) onChat(event);
+        } else if (topic === CLASSROOM_CONTROLS_TOPIC) {
+          const event = parseControlsEvent(payload);
+          if (event) onControls(event);
+        }
       })
       .on(RoomEvent.AudioPlaybackStatusChanged, () => setAudioBlocked(!room.canPlaybackAudio))
       // A device failing later (unplugged, taken by another app) is explained the same way.
@@ -404,6 +501,7 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
         setAudioBlocked(!room.canPlaybackAudio);
         void refreshDevices(room);
         void queryClient.invalidateQueries({ queryKey: liveKeys.chat(session.id) });
+        void queryClient.invalidateQueries({ queryKey: liveKeys.controls(session.id) });
         // Everyone joins with both off (D2); after "Try again", what was on comes back on.
         for (const kind of ['microphone', 'camera'] as const) {
           if (wanted.current[kind] && !cancelled) await setDevice(room, kind, true);
@@ -420,9 +518,12 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
       void room.disconnect();
       roomRef.current = null;
     };
-  }, [session.id, attempt, queryClient, role, refreshDevices, setDevice, onChat]);
+  }, [session.id, attempt, queryClient, role, refreshDevices, setDevice, onChat, onControls]);
 
-  /** S15-1: the teacher shares a screen, window or tab (with the tab's sound if chosen). */
+  /**
+   * S15-1: the teacher shares a screen, window or tab (with the tab's sound if chosen). Sprint 16:
+   * also a student the teacher allows (D2).
+   */
   const shareScreen = useCallback(async () => {
     const room = roomRef.current;
     if (!room) return;
@@ -504,6 +605,12 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
     state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting;
   const me = people.find((p) => p.me);
   const sharer = people.find((p) => p.screen);
+  const mine = controls.data?.me ?? null;
+  const students = controls.data?.students ?? null;
+  const teaching = role === 'teacher' && controls.data?.canControl === true;
+  const hands = raisedHands(students);
+  const locked = lockedText(mine);
+  const mayShare = role === 'teacher' || mine?.screenShareAllowed === true;
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
       <div className="min-w-0 space-y-4">
@@ -586,7 +693,14 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
                 disabled={!connected}
                 onToggle={toggle}
               />
-              {role === 'teacher' &&
+              {role === 'student' && (
+                <RaiseHandButton
+                  sessionId={session.id}
+                  raised={!!mine?.handRaisedAt}
+                  disabled={!connected || !controls.data}
+                />
+              )}
+              {mayShare &&
                 (canShareScreen() ? (
                   <ShareScreenButton
                     sharing={!!me?.screen}
@@ -613,6 +727,15 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
                 )}
               </Button>
             </div>
+            {locked && connected && (
+              <p
+                className="inline-flex items-center gap-2 text-sm text-muted-foreground"
+                data-testid="controls-locked"
+              >
+                <LockIcon aria-hidden className="size-4" /> {locked}
+              </p>
+            )}
+            {teaching && <RaisedHands hands={hands} controls={teacherControls} />}
             {sharer?.screen && <ScreenView person={{ ...sharer, screen: sharer.screen }} />}
             {people.length > 0 && (
               <div
@@ -653,12 +776,13 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
           </CardContent>
         </Card>
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
             <CardTitle>
               <h2 className="inline-flex items-center gap-2">
                 <UsersIcon aria-hidden className="size-4" /> In the room ({people.length})
               </h2>
             </CardTitle>
+            {teaching && <MuteEveryoneButton controls={teacherControls} disabled={!connected} />}
           </CardHeader>
           <CardContent>
             {people.length === 0 ? (
@@ -681,9 +805,23 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
                         className="size-4 text-muted-foreground"
                       />
                     )}
+                    {teaching && !p.me && !p.host && (
+                      <StudentActions
+                        student={
+                          students?.find((s) => s.userId === p.identity) ?? defaultStudent(p)
+                        }
+                        micOn={p.micOn}
+                        cameraOn={p.cameraOn}
+                        controls={teacherControls}
+                        disabled={!connected}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>
+            )}
+            {teaching && (
+              <RemovedStudents students={removedStudents(students)} controls={teacherControls} />
             )}
           </CardContent>
         </Card>

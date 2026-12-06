@@ -149,6 +149,12 @@ enum LiveSessionEventType {
   PARTICIPANT_JOINED
   PARTICIPANT_LEFT
   PARTICIPANT_REMOVED
+  /// Classroom controls (Sprint 16).
+  HAND_RAISED
+  HAND_LOWERED
+  PARTICIPANT_MUTED
+  PERMISSIONS_CHANGED
+  PARTICIPANT_READMITTED
 }
 
 enum RecordingStatus {
@@ -204,7 +210,8 @@ model User {
   accessRequests   AccessRequest[]   @relation("AccessRequestUser")
   accessDecisions  AccessRequest[]   @relation("AccessRequestDecidedBy")
 
-  liveSessionParticipations LiveSessionParticipant[]
+  liveSessionParticipations LiveSessionParticipant[] @relation("LiveParticipantUser")
+  liveSessionBlocks         LiveSessionParticipant[] @relation("LiveParticipantBlockedBy")
   liveSessionEvents         LiveSessionEvent[]
   classroomMessages         ClassroomMessage[]       @relation("ClassroomMessageSender")
   classroomMessagesDeleted  ClassroomMessage[]       @relation("ClassroomMessageDeletedBy")
@@ -874,12 +881,27 @@ model LiveSessionParticipant {
   joinCount     Int                 @default(0)
   /// When the server removed them (left the class or was suspended while it was live).
   removedAt     DateTime?
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+
+  // Classroom controls (Sprint 16, ADR 0019). Students only; the teacher is never restricted.
+  /// Raised hand, saved so it survives a reload; lowered when they leave the room (D4).
+  handRaisedAt       DateTime?
+  /// What the teacher lets this student use. Enforced by LiveKit through the room permissions.
+  microphoneAllowed  Boolean   @default(true)
+  cameraAllowed      Boolean   @default(true)
+  /// One student at a time may share a screen, when the teacher allows it (D2).
+  screenShareAllowed Boolean   @default(false)
+  chatAllowed        Boolean   @default(true)
+  /// Removed by the teacher: cannot join this session again until let back in (D3).
+  blockedAt          DateTime?
+  blockedById        String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   school      School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   liveSession LiveSession @relation(fields: [liveSessionId, schoolId], references: [id, schoolId], onDelete: Restrict)
-  user        User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  user        User        @relation("LiveParticipantUser", fields: [userId], references: [id], onDelete: Restrict)
+  blockedBy   User?       @relation("LiveParticipantBlockedBy", fields: [blockedById], references: [id], onDelete: SetNull)
 
   @@unique([liveSessionId, userId])
   @@index([schoolId])

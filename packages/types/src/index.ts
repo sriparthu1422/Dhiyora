@@ -191,10 +191,22 @@ export type {
 export type {
   ClassroomChatEvent,
   ClassroomChatSettingsResponse,
+  ClassroomControlsEvent,
   ClassroomMessageResponse,
   ClassroomMessagesResponse,
   ClassroomMessageView,
   JoinLiveSessionResponse,
+  LiveControlsResponse,
+  LiveMuteSource,
+  LiveMyControls,
+  LiveMyControlsResponse,
+  LiveStudentAccess,
+  LiveStudentControls,
+  LiveStudentControlsResponse,
+  MuteEveryoneResponse,
+  MuteParticipantRequest,
+  RaiseHandRequest,
+  UpdateStudentAccessRequest,
   LiveParticipantRole,
   LiveParticipantView,
   LiveSessionActions,
@@ -211,4 +223,4 @@ export type {
   UpdateClassroomChatRequest,
   UpdateLiveSessionRequest,
 } from './live.js';
-export { CLASSROOM_CHAT_TOPIC } from './live.js';
+export { CLASSROOM_CHAT_TOPIC, CLASSROOM_CONTROLS_TOPIC } from './live.js';

@@ -2,6 +2,7 @@ import { Injectable, Logger, type OnModuleInit } from '@nestjs/common';
 import { DomainEvents, type DomainEventMap } from '../events/domain-events.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { LiveControlsService } from './live-controls.service.js';
 import { LiveMedia, type MediaEvent } from './live-media.js';
 import { secondsBetween } from './live-rules.js';
 import { LiveSessionsService } from './live-sessions.service.js';
@@ -21,6 +22,7 @@ export class LivePresenceService implements OnModuleInit {
     private readonly media: LiveMedia,
     private readonly sessions: LiveSessionsService,
     private readonly events: DomainEvents,
+    private readonly controls: LiveControlsService,
   ) {}
 
   onModuleInit(): void {
@@ -49,13 +51,17 @@ export class LivePresenceService implements OnModuleInit {
       const user = await this.prisma.user.findUnique({ where: { id: identity } });
       if (!user) return; // passes are only issued to Dhiyora users
       if (event.kind === 'participant_joined') {
-        if (!(await this.stillAllowed(session, user))) {
-          await this.refuse(session, user.id, event);
+        const refusal = await this.refusal(session, user);
+        if (refusal) {
+          await this.refuse(session, user.id, event, refusal);
           return;
         }
         await this.joined(session, user.id, sid, event);
+        if (session.status === 'LIVE') await this.controls.afterJoin(session, user.id);
       } else {
-        await this.left(session, user.id, sid, event);
+        const current = await this.left(session, user.id, sid, event);
+        // D4: a raised hand goes down when the student leaves (not when an old tab closes).
+        if (current) await this.controls.lowerOnLeave(session, user.id);
       }
     } catch (error) {
       if (isDuplicate(error)) return; // the same event arrived twice at once
@@ -114,18 +120,20 @@ export class LivePresenceService implements OnModuleInit {
     });
   }
 
+  /** Records a leave; true if it was the person's current connection. */
   private async left(
     session: { id: string; schoolId: string },
     userId: string,
     sid: string,
     event: MediaEvent,
-  ): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
+  ): Promise<boolean> {
+    return this.prisma.$transaction(async (tx) => {
       const p = await tx.liveSessionParticipant.findUnique({
         where: { liveSessionId_userId: { liveSessionId: session.id, userId } },
       });
       // Only the connection that is current: a replaced connection leaving changes nothing.
-      if (p && p.activeSid === sid && p.activeSince) {
+      const current = !!p && p.activeSid === sid && !!p.activeSince;
+      if (p && current && p.activeSince) {
         await tx.liveSessionParticipant.update({
           where: { id: p.id },
           data: {
@@ -146,6 +154,7 @@ export class LivePresenceService implements OnModuleInit {
           data: { sid },
         },
       });
+      return current;
     });
   }
 
@@ -192,22 +201,28 @@ export class LivePresenceService implements OnModuleInit {
    * renewing it for a connected person. So every join is checked again: someone suspended, or a
    * student no longer enrolled, is taken out of the room as soon as LiveKit reports them.
    */
-  private async stillAllowed(
-    session: { classId: string; host: { userId: string } },
+  private async refusal(
+    session: { id: string; classId: string; host: { userId: string } },
     user: { id: string; status: string },
-  ): Promise<boolean> {
-    if (user.status !== 'ACTIVE') return false;
-    if (user.id === session.host.userId) return true;
+  ): Promise<'NO_ACCESS' | 'BLOCKED' | null> {
+    if (user.status !== 'ACTIVE') return 'NO_ACCESS';
+    if (user.id === session.host.userId) return null;
     const enrolled = await this.prisma.enrollment.count({
       where: { classId: session.classId, status: 'ACTIVE', student: { userId: user.id } },
     });
-    return enrolled > 0;
+    if (enrolled === 0) return 'NO_ACCESS';
+    // Sprint 16, D3: removed by the teacher (a pass issued before the removal still connects).
+    const blocked = await this.prisma.liveSessionParticipant.count({
+      where: { liveSessionId: session.id, userId: user.id, blockedAt: { not: null } },
+    });
+    return blocked > 0 ? 'BLOCKED' : null;
   }
 
   private async refuse(
     session: { id: string; schoolId: string; roomName: string },
     userId: string,
     event: MediaEvent,
+    reason: 'NO_ACCESS' | 'BLOCKED',
   ): Promise<void> {
     try {
       await this.media.removeParticipant(session.roomName, userId);
@@ -228,7 +243,7 @@ export class LivePresenceService implements OnModuleInit {
           type: 'PARTICIPANT_REMOVED',
           actorId: userId,
           externalId: event.id || null,
-          data: { reason: 'NO_ACCESS' },
+          data: { reason },
         },
       });
     });

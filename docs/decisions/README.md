@@ -20,3 +20,4 @@
 | [0016](0016-live-classes-livekit.md)             | Live classes with LiveKit                         | Accepted (owner-approved) |
 | [0017](0017-video-and-audio.md)                  | Video and audio in live classes                   | Accepted (owner-approved) |
 | [0018](0018-screen-sharing-and-chat.md)          | Screen sharing and classroom chat                 | Accepted (owner-approved) |
+| [0019](0019-classroom-controls.md)               | Classroom controls                                | Accepted (owner-approved) |

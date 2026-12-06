@@ -18,6 +18,7 @@ import type { RequestContext } from '../auth/auth.types.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { LiveMedia } from './live-media.js';
+import { LIVE_MESSAGES } from './live-rules.js';
 import { LiveSessionsService } from './live-sessions.service.js';
 import type { SessionRow } from './live-views.js';
 
@@ -30,6 +31,7 @@ export const CHAT_RATE_LIMIT = { limit: 20, ttl: 60_000 };
 export const CHAT_MESSAGES = {
   notOpen: 'The chat is open only while the class is live.',
   studentsOff: 'The teacher has turned off chat for students.',
+  youOff: 'The teacher has turned off chat for you.',
   readOnly: 'School administrators can read the chat but not write in it.',
   teacherOnly: 'Only the class’s teacher can do this.',
   messageNotFound: 'Message not found',
@@ -62,6 +64,7 @@ export class LiveChatService {
 
   async list(actor: AuthUser, sessionId: string): Promise<ClassroomMessagesResponse> {
     const { row, viewerRole } = await this.sessions.view(actor, sessionId);
+    const restriction = await this.restriction(row, viewerRole, actor.id);
     const rows = await this.prisma.classroomMessage.findMany({
       where: { liveSessionId: row.id, schoolId: row.schoolId },
       include: MESSAGE_INCLUDE,
@@ -71,15 +74,16 @@ export class LiveChatService {
     return {
       messages: rows.reverse().map((m) => toMessage(m, row)),
       studentChatEnabled: row.studentChatEnabled,
-      canSend: sendRefusal(row, viewerRole) === null,
+      canSend: sendRefusal(row, viewerRole, restriction) === null,
       canModerate: viewerRole === 'host',
+      mutedForYou: restriction !== null,
     };
   }
 
   /** CHAT-01: saved, then sent to everyone in the room. */
   async send(actor: AuthUser, sessionId: string, body: string): Promise<ClassroomMessageView> {
     const { row, viewerRole } = await this.sessions.view(actor, sessionId);
-    const refusal = sendRefusal(row, viewerRole);
+    const refusal = sendRefusal(row, viewerRole, await this.restriction(row, viewerRole, actor.id));
     if (refusal) {
       throw refusal === CHAT_MESSAGES.notOpen
         ? new ConflictException(refusal)
@@ -166,6 +170,24 @@ export class LiveChatService {
     return enabled;
   }
 
+  /**
+   * Sprint 16 (D3, D5): why the teacher stopped this student writing, if they did: chat turned
+   * off for them, or removed from the session.
+   */
+  private async restriction(
+    row: SessionRow,
+    viewerRole: LiveViewerRole,
+    userId: string,
+  ): Promise<string | null> {
+    if (viewerRole !== 'student') return null;
+    const p = await this.prisma.liveSessionParticipant.findUnique({
+      where: { liveSessionId_userId: { liveSessionId: row.id, userId } },
+      select: { chatAllowed: true, blockedAt: true },
+    });
+    if (p?.blockedAt) return LIVE_MESSAGES.removed;
+    return p && !p.chatAllowed ? CHAT_MESSAGES.youOff : null;
+  }
+
   /** The session, if the reader is its class's teacher; others who can see it are refused. */
   private async hosted(actor: AuthUser, sessionId: string): Promise<SessionRow> {
     const { row, viewerRole } = await this.sessions.view(actor, sessionId);
@@ -187,18 +209,23 @@ export class LiveChatService {
   }
 }
 
-/** Why the reader may not write now, or null if they may (D2, D4). */
+/**
+ * Why the reader may not write now, or null if they may (D2, D4). `restriction`: what the teacher
+ * set for this student alone (Sprint 16).
+ */
 export function sendRefusal(
   row: Pick<SessionRow, 'status' | 'studentChatEnabled'> & {
     class: { archivedAt: Date | null };
   },
   viewerRole: LiveViewerRole,
+  restriction: string | null = null,
 ): string | null {
   if (viewerRole === 'administer') return CHAT_MESSAGES.readOnly;
   if (row.status !== 'LIVE') return CHAT_MESSAGES.notOpen;
   if (viewerRole === 'host') return null;
   if (row.class.archivedAt) return CHAT_MESSAGES.notOpen;
-  return row.studentChatEnabled ? null : CHAT_MESSAGES.studentsOff;
+  if (!row.studentChatEnabled) return CHAT_MESSAGES.studentsOff;
+  return restriction;
 }
 
 function toMessage(m: MessageRow, row: SessionRow): ClassroomMessageView {

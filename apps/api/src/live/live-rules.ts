@@ -21,6 +21,8 @@ export const LIVE_MESSAGES = {
   notLive: 'This live class isn’t live. You can join once the teacher starts it.',
   anotherLive: 'Another live class of this class is running. End it first.',
   archived: 'This class is archived. Restore it to make changes.',
+  removed:
+    'The teacher removed you from this class. You can join again if the teacher lets you back in.',
 } as const;
 
 interface SessionTimes {
