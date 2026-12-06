@@ -188,3 +188,19 @@ export type {
   UpdateSchoolSettingsRequest,
   UserStatusResponse,
 } from './admin.js';
+export type {
+  JoinLiveSessionResponse,
+  LiveParticipantRole,
+  LiveParticipantView,
+  LiveSessionActions,
+  LiveSessionDetail,
+  LiveSessionEndReason,
+  LiveSessionPhase,
+  LiveSessionResponse,
+  LiveSessionsResponse,
+  LiveSessionStatus,
+  LiveSessionSummary,
+  LiveViewerRole,
+  ScheduleLiveSessionRequest,
+  UpdateLiveSessionRequest,
+} from './live.js';

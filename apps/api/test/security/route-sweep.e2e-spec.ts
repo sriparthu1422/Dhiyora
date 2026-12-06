@@ -5,7 +5,7 @@ import { METHOD_METADATA, PATH_METADATA } from '@nestjs/common/constants.js';
 import { ModulesContainer } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
-import { IS_PUBLIC_KEY } from '../../src/auth/decorators.js';
+import { CSRF_EXEMPT_KEY, IS_PUBLIC_KEY } from '../../src/auth/decorators.js';
 import { seedDatabase } from '../../src/database/seed.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
 import { createTestApp } from '../app.js';
@@ -17,7 +17,8 @@ import { createTestPrisma, resetDatabase } from '../db.js';
  *
  * - Without a session, every route except the listed public ones answers 401.
  * - A changing request (POST, PUT, PATCH, DELETE) without the CSRF token answers 403, even when
- *   signed in.
+ *   signed in. The only exceptions are signed webhooks, which answer 401 without their
+ *   signature.
  */
 
 /** The only routes anyone may call without signing in. Keep this list short and reviewed. */
@@ -27,7 +28,14 @@ const PUBLIC_ROUTES = [
   'POST /api/auth/test-login', // automated tests only; 404 unless AUTH_TEST_MODE
   'GET /api/health', // load balancer check, no data
   'GET /api/files/local/:token', // short-lived signed file link (local storage driver only)
+  'POST /api/live/webhook', // LiveKit's webhook; refused unless signed with our secret (S13-5)
 ].sort();
+
+/**
+ * Server-to-server webhooks without a CSRF token (@SignedWebhook). Each must check its own
+ * signature: without one it answers 401, even with a browser session.
+ */
+const CSRF_EXEMPT_ROUTES = ['POST /api/live/webhook'];
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -35,6 +43,7 @@ interface Route {
   method: string;
   path: string;
   isPublic: boolean;
+  csrfExempt: boolean;
 }
 
 function joinPath(...parts: string[]): string {
@@ -66,6 +75,7 @@ function discoverRoutes(app: NestExpressApplication): Route[] {
               method: RequestMethod[method],
               path: joinPath('api', basePath, handlerPath),
               isPublic: classPublic || Reflect.getMetadata(IS_PUBLIC_KEY, handler) === true,
+              csrfExempt: Reflect.getMetadata(CSRF_EXEMPT_KEY, handler) === true,
             });
           }
         }
@@ -114,6 +124,11 @@ describe('S12-3 route sweep: sign-in and CSRF on every route (integration)', () 
     expect(publicRoutes.sort()).toEqual(PUBLIC_ROUTES);
   });
 
+  it('exempts only the reviewed signed webhooks from the CSRF check', () => {
+    const exempt = routes.filter((r) => r.csrfExempt).map((r) => `${r.method} ${r.path}`);
+    expect(exempt.sort()).toEqual(CSRF_EXEMPT_ROUTES);
+  });
+
   it('answers 401 to every other route without a session', async () => {
     const agent = request.agent(app.getHttpServer());
     const csrf = (
@@ -153,7 +168,9 @@ describe('S12-3 route sweep: sign-in and CSRF on every route (integration)', () 
       const response = await agent[route.method.toLowerCase() as 'post'](concrete(route.path))
         .set('X-Forwarded-For', nextAddress())
         .send({});
-      if (response.status !== 403)
+      // A signed webhook answers 401 instead: no signature, so it is refused all the same.
+      const expected = route.csrfExempt ? 401 : 403;
+      if (response.status !== expected)
         failures.push(`${route.method} ${route.path} → ${response.status}`);
     }
     expect(failures).toEqual([]);

@@ -25,6 +25,32 @@ export interface DomainEventMap {
     /** Submitted automatically when time ran out (S9-2). */
     automatic: boolean;
   };
+  /**
+   * Someone lost access (Sprint 13): removed from one class (`classId`), lost their role in a school
+   * (`schoolId`, no class), or was suspended (neither). Live classes disconnect them (INT-10, INT-11).
+   */
+  AccessRevoked: {
+    userId: string;
+    schoolId: string | null;
+    classId: string | null;
+    reason: 'enrollment-removed' | 'role-removed' | 'suspended';
+  };
+  /** Live classes (Layer 2, Sprint 13). `change` says what happened to the schedule. */
+  LiveSessionScheduleChanged: {
+    liveSessionId: string;
+    classId: string;
+    schoolId: string;
+    change: 'scheduled' | 'moved' | 'cancelled';
+    /** When the change was saved (ISO-8601): one notification per change. */
+    changedAt: string;
+  };
+  LiveSessionStarted: { liveSessionId: string; classId: string; schoolId: string };
+  LiveSessionEnded: {
+    liveSessionId: string;
+    classId: string;
+    schoolId: string;
+    endReason: 'HOST_ENDED' | 'ROOM_EMPTY';
+  };
 }
 
 export type DomainEventName = keyof DomainEventMap;

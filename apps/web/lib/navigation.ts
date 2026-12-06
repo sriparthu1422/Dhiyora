@@ -109,7 +109,7 @@ export const DASHBOARDS: Record<DashboardRole, DashboardConfig> = {
         title: 'Live class schedule',
         description: 'Schedule and run live classes.',
         icon: VideoIcon,
-        availableIn: 'Layer 2 (Dhiyora Classroom)',
+        availableIn: null,
       },
     ],
   },
@@ -179,7 +179,7 @@ export const DASHBOARDS: Record<DashboardRole, DashboardConfig> = {
         title: 'Upcoming live classes',
         description: 'Join live classes.',
         icon: VideoIcon,
-        availableIn: 'Layer 2 (Dhiyora Classroom)',
+        availableIn: null,
       },
       {
         slug: 'recordings',

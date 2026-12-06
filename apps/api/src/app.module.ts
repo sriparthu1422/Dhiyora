@@ -25,6 +25,7 @@ import { HealthModule } from './health/health.module.js';
 import { InvitationsModule } from './invitations/invitations.module.js';
 import { JobsModule } from './jobs/jobs.service.js';
 import { MaterialsModule } from './materials/materials.module.js';
+import { LiveModule } from './live/live.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProfileModule } from './profile/profile.module.js';
@@ -73,6 +74,7 @@ import { ResultsModule } from './results/results.module.js';
     ResultsModule,
     AttendanceModule,
     NotificationsModule,
+    LiveModule,
     AdminModule,
   ],
   providers: [

@@ -6,9 +6,11 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Reflector } from '@nestjs/core';
 import type { Request } from 'express';
 import type { Env } from '../config/env.js';
 import { readCookie } from './cookies.js';
+import { CSRF_EXEMPT_KEY } from './decorators.js';
 import { isWellFormedToken, safeEqual } from './tokens.js';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
@@ -22,13 +24,22 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 export class CsrfGuard implements CanActivate {
   private readonly webOrigin: string;
 
-  constructor(config: ConfigService<Env, true>) {
+  constructor(
+    config: ConfigService<Env, true>,
+    private readonly reflector: Reflector,
+  ) {
     this.webOrigin = new URL(config.get('WEB_ORIGIN', { infer: true })).origin;
   }
 
   canActivate(context: ExecutionContext): boolean {
     const req = context.switchToHttp().getRequest<Request>();
     if (SAFE_METHODS.has(req.method)) return true;
+    // Signed server-to-server webhooks only (@SignedWebhook); they check their own signature.
+    const exempt = this.reflector.getAllAndOverride<boolean | undefined>(CSRF_EXEMPT_KEY, [
+      context.getHandler(),
+      context.getClass(),
+    ]);
+    if (exempt === true) return true;
 
     const origin = req.headers.origin;
     if (origin !== undefined && origin !== this.webOrigin) {

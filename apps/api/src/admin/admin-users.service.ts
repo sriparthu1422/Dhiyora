@@ -19,6 +19,7 @@ import {
 import { can, isPlatformAdmin } from '../access/permissions.js';
 import { toDbDate } from '../attendance/attendance-rules.js';
 import { AuditService } from '../audit/audit.service.js';
+import { DomainEvents } from '../events/domain-events.js';
 import type { RequestContext } from '../auth/auth.types.js';
 import type { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -54,6 +55,7 @@ export class AdminUsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   // ── Lists ────────────────────────────────────────────────────────────
@@ -220,6 +222,13 @@ export class AdminUsersService {
       }
       return tx.user.findUniqueOrThrow({ where: { id: target.id } });
     });
+    // INT-11: a suspended account is disconnected from any live class at once.
+    this.events.publish('AccessRevoked', {
+      userId: target.id,
+      schoolId: null,
+      classId: null,
+      reason: 'suspended',
+    });
     return toStatus(updated);
   }
 
@@ -274,7 +283,7 @@ export class AdminUsersService {
       throw new ConflictException('You can’t remove your own role. Ask another administrator.');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const removed = await this.prisma.$transaction(async (tx) => {
       // One removal at a time per school, so two administrators can't remove each other at once.
       await tx.$queryRaw`SELECT id FROM "School" WHERE id = ${schoolId} FOR UPDATE`;
       let endedEnrollments = 0;
@@ -332,6 +341,16 @@ export class AdminUsersService {
       );
       return { role, endedEnrollments };
     });
+    // A student or teacher who loses their role is disconnected from the school's live classes.
+    if (role !== 'ADMIN') {
+      this.events.publish('AccessRevoked', {
+        userId,
+        schoolId,
+        classId: null,
+        reason: 'role-removed',
+      });
+    }
+    return removed;
   }
 
   // ── Helpers ──────────────────────────────────────────────────────────

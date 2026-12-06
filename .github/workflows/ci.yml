@@ -51,6 +51,11 @@ jobs:
       TEST_DATABASE_URL: postgresql://dhiyora:dhiyora_ci_password@localhost:5432/dhiyora_test
       REDIS_URL: redis://localhost:6379
       TURBO_TELEMETRY_DISABLED: 1
+      # Live classes (Sprint 13): the LiveKit server from docker-compose.yml, started below.
+      LIVEKIT_URL: http://localhost:7880
+      LIVEKIT_PUBLIC_URL: ws://localhost:7880
+      LIVEKIT_API_KEY: dhiyora-ci
+      LIVEKIT_API_SECRET: dhiyora_ci_livekit_secret_not_for_production
 
     steps:
       - uses: actions/checkout@v5
@@ -61,6 +66,10 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+
+      # Not a service container: LiveKit needs its configuration and UDP port (see docker-compose.yml).
+      - name: Start LiveKit
+        run: docker compose up -d livekit
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

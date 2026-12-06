@@ -15,6 +15,13 @@ export interface JobDataMap {
   'notify.assignment-published': { assignmentId: string };
   'notify.quiz-published': { quizId: string };
   'notify.assignment-returned': { submissionId: string; returnedAt: string };
+  /** Live classes (Sprint 13). */
+  'notify.live-schedule-changed': {
+    liveSessionId: string;
+    change: 'scheduled' | 'moved' | 'cancelled';
+    changedAt: string;
+  };
+  'notify.live-starting': { liveSessionId: string };
   /** S10-7: every 15 minutes — "due soon" reminders and closing quiz attempts whose time ran out. */
   sweep: Record<string, never>;
 }

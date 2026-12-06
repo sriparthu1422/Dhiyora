@@ -88,6 +88,17 @@ export const envSchema = z
     GCS_BUCKET: optional(z.string().min(3)),
     /** Optional: the bucket's project (otherwise taken from the credentials). */
     GCS_PROJECT_ID: optional(z.string().min(1)),
+    /**
+     * LiveKit (Sprint 13, ADR 0016): the media server for live classes. Without these three, live
+     * classes answer "not set up" and the rest of the API works as before.
+     * LIVEKIT_URL is the server's address as the API reaches it (http/https).
+     */
+    LIVEKIT_URL: optional(z.url({ protocol: /^https?$/ })),
+    /** The address browsers connect to (ws/wss). Defaults to LIVEKIT_URL with ws/wss. */
+    LIVEKIT_PUBLIC_URL: optional(z.url({ protocol: /^wss?$/ })),
+    LIVEKIT_API_KEY: optional(z.string().min(3)),
+    /** Signs room passes and webhooks. Server-side only: never sent to the browser. */
+    LIVEKIT_API_SECRET: optional(z.string().min(32)),
   })
   .superRefine((env, ctx) => {
     if (env.NODE_ENV === 'production' && env.AUTH_TEST_MODE) {
@@ -109,6 +120,14 @@ export const envSchema = z
         code: 'custom',
         path: ['GCS_BUCKET'],
         message: 'GCS_BUCKET is required when STORAGE_DRIVER is gcs',
+      });
+    }
+    const livekit = [env.LIVEKIT_URL, env.LIVEKIT_API_KEY, env.LIVEKIT_API_SECRET];
+    if (livekit.some(Boolean) && !livekit.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LIVEKIT_URL'],
+        message: 'Set all of LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET, or none of them',
       });
     }
   });

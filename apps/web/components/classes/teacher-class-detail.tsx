@@ -67,6 +67,7 @@ import {
 } from '@/lib/api/classes';
 import { ClassAssignmentsTab } from '../assignments/teacher-assignments';
 import { ClassAttendance } from '../attendance/attendance';
+import { ClassLiveTab } from '../live/live-classes';
 import { ClassQuizzesTab } from '../quizzes/teacher-quizzes';
 import { ClassResultsTable } from '../results/results';
 import { ClassMaterialsCard } from '../materials/materials';
@@ -80,6 +81,7 @@ const TABS = [
   'materials',
   'assignments',
   'quizzes',
+  'live',
   'attendance',
   'results',
 ] as const;
@@ -150,6 +152,7 @@ export function TeacherClassDetail({
             <TabsTrigger value="materials">Materials</TabsTrigger>
             <TabsTrigger value="assignments">Assignments</TabsTrigger>
             <TabsTrigger value="quizzes">Quizzes</TabsTrigger>
+            <TabsTrigger value="live">Live classes</TabsTrigger>
             <TabsTrigger value="attendance">Attendance</TabsTrigger>
             <TabsTrigger value="results">Results</TabsTrigger>
           </TabsList>
@@ -173,6 +176,9 @@ export function TeacherClassDetail({
           </TabsContent>
           <TabsContent value="quizzes">
             <ClassQuizzesTab klass={data} />
+          </TabsContent>
+          <TabsContent value="live">
+            <ClassLiveTab klass={data} />
           </TabsContent>
           <TabsContent value="attendance">
             <ClassAttendance classId={data.id} canExport />

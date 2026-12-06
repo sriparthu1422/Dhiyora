@@ -6,8 +6,8 @@
 - **Date:** 2026-12-05
 - **Environment:** Windows 11, Node 24, PostgreSQL 18 and Redis 8 in Docker, Chromium (Playwright)
 - **Status:** automated release tests **passed**; manual checks **passed**; limitations **accepted** by the
-  project owner on 2026-12-05. Waiting on:
-  - the CI run of the pull request.
+  project owner on 2026-12-05. CI **passed** on pull request #13 (`feature/lms-release` → `develop`) and
+  on pull request #14 (`develop` → `main`). Released: `dhiyora-lms-v1` is tagged on `main`.
 
 Every result below comes from an actual run on the code in this branch. No result is copied from an
 earlier sprint.

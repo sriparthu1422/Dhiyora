@@ -82,6 +82,7 @@ const PAGES: Record<'teacher' | 'student' | 'admin', string[]> = {
     'attendance',
     'materials',
     'results',
+    'live-classes',
   ],
   student: [
     '',
@@ -92,6 +93,7 @@ const PAGES: Record<'teacher' | 'student' | 'admin', string[]> = {
     'quizzes',
     'results',
     'attendance',
+    'live-classes',
   ],
   admin: [
     '',

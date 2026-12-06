@@ -75,6 +75,32 @@ erDiagram
   User ||--o{ AuditLog : performs
 ```
 
+## Entities (Layer 2, Sprint 13)
+
+All eight classroom tables are created in Sprint 13 (ADR 0016); each carries `schoolId` with
+composite foreign keys, like Layer 1.
+
+| Area          | Entities                                              | Used from |
+| ------------- | ----------------------------------------------------- | --------- |
+| Live sessions | LiveSession, LiveSessionParticipant, LiveSessionEvent | Sprint 13 |
+| Chat          | ClassroomMessage                                      | Sprint 15 |
+| Whiteboard    | WhiteboardDocument, WhiteboardSnapshot                | Sprint 17 |
+| Recordings    | Recording, RecordingAccess                            | Sprint 19 |
+
+```mermaid
+erDiagram
+  Class ||--o{ LiveSession : schedules
+  TeacherProfile ||--o{ LiveSession : hosts
+  LiveSession ||--o{ LiveSessionParticipant : has
+  User ||--o{ LiveSessionParticipant : is
+  LiveSession ||--o{ LiveSessionEvent : records
+  LiveSession ||--o{ ClassroomMessage : has
+  LiveSession ||--o{ WhiteboardDocument : has
+  WhiteboardDocument ||--o{ WhiteboardSnapshot : saves
+  LiveSession ||--o{ Recording : produces
+  Recording ||--o{ RecordingAccess : grants
+```
+
 ## Key rules enforced by the database
 
 | Rule                                                                | Mechanism                                                                |
@@ -92,6 +118,10 @@ erDiagram
 | One quiz attempt in progress per student (Sprint 9)                 | Partial unique index `QuizAttempt_one_in_progress_key`                   |
 | One attendance record per student, class and date                   | Unique `(classId, studentId, date)`                                      |
 | One notification per user and subject (Sprint 10)                   | Unique `(userId, dedupeKey)`                                             |
+| One live session per class at a time (Sprint 13)                    | Partial unique index `LiveSession_one_live_per_class_key` (status LIVE)  |
+| One participant record per person per live session (Sprint 13)      | Unique `(liveSessionId, userId)`                                         |
+| A LiveKit webhook event is recorded once (Sprint 13)                | Unique `LiveSessionEvent.externalId`                                     |
+| One LiveKit room per live session (Sprint 13)                       | Unique `LiveSession.roomName` (`dhiyora-<id>`)                           |
 | Records cannot link across schools                                  | Composite foreign keys including `schoolId` (ADR 0004)                   |
 | Graded work and history cannot be deleted by accident               | `ON DELETE RESTRICT` on classes, assignments, quizzes, attempts, results |
 | Sessions and Google links go with their user                        | `ON DELETE CASCADE`                                                      |
@@ -119,6 +149,11 @@ ICU root collation `und-x-icu`, so names sort alphabetically whatever their case
 server. It is deterministic: equality, unique constraints and searches are unchanged. Prisma does not
 track column collations, so `schema.prisma` does not show it. Backups are tested with
 `pnpm db:backup-drill` ([procedure](../testing/backup-and-restore.md)).
+
+Sprint 13 (ADR 0016) records each live session's times, status and end reason (`HOST_ENDED` or
+`ROOM_EMPTY`). `LiveSessionParticipant` keeps first join, number of joins and seconds in the room
+from LiveKit's signed webhook, for live attendance in Sprint 20. `recordingEnabled` is stored but
+nothing records before Sprint 19.
 
 ## Roles and permissions
 

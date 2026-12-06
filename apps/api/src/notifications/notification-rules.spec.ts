@@ -47,11 +47,36 @@ describe('notification rules', () => {
   });
 
   it('copes with a payload it does not recognise', () => {
-    expect(toNotificationView(row('LIVE_CLASS_STARTING', 'nonsense'))).toMatchObject({
-      title: 'Live class starting',
+    expect(toNotificationView(row('RECORDING_AVAILABLE', 'nonsense'))).toMatchObject({
+      title: 'Recording available',
       message: '',
       link: null,
     });
+  });
+
+  it('S13-D5: live classes link to the live class pages and say what changed', () => {
+    const live = { classId: 'c1', className: 'Science 8A', title: 'Revision', liveSessionId: 's1' };
+    expect(toNotificationView(row('LIVE_CLASS_STARTING', live))).toMatchObject({
+      title: 'Live class starting: Revision',
+      message: 'Science 8A · Your teacher has started it. Join now.',
+      link: '/student/live-classes/s1',
+    });
+    expect(
+      toNotificationView(row('CLASS_SCHEDULE_CHANGED', { ...live, change: 'scheduled' })),
+    ).toMatchObject({
+      title: 'Class schedule changed: Revision',
+      message: 'Science 8A · New live class.',
+      link: '/student/live-classes',
+    });
+    expect(
+      toNotificationView(row('CLASS_SCHEDULE_CHANGED', { ...live, change: 'moved' })).message,
+    ).toBe('Science 8A · The live class has moved.');
+    expect(
+      toNotificationView(row('CLASS_SCHEDULE_CHANGED', { ...live, change: 'cancelled' })).message,
+    ).toBe('Science 8A · The live class was cancelled.');
+    expect(dedupeKeys.liveScheduleChanged('s1', 'a')).not.toBe(
+      dedupeKeys.liveScheduleChanged('s1', 'b'),
+    );
   });
 
   it('S10-7: one notification per subject; a new due date or return is a new subject', () => {

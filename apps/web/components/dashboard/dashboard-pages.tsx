@@ -12,6 +12,7 @@ import { notFound } from 'next/navigation';
 import { DASHBOARDS, type DashboardRole, dashboardPath } from '@/lib/navigation';
 import { AdminOverviewPanel } from '../admin/admin-people';
 import { WelcomeName } from './welcome-name';
+import { LiveNowCard } from '../live/live-classes';
 
 /** Dashboard home: welcome line and a card for every section of the dashboard. */
 export function DashboardOverview({ role }: { role: DashboardRole }) {
@@ -20,6 +21,7 @@ export function DashboardOverview({ role }: { role: DashboardRole }) {
     <>
       <PageHeader title={`${config.label} dashboard`} description={<WelcomeName />} />
       {role === 'admin' && <AdminOverviewPanel />}
+      {role === 'student' && <LiveNowCard />}
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" data-testid="section-cards">
         {config.sections
           .filter((s) => s.slug)
