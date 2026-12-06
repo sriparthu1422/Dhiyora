@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AccessToken,
+  DataPacket_Kind,
   RoomServiceClient,
   ServerError,
   type WebhookEvent,
@@ -56,6 +57,13 @@ export class LiveKitMedia extends LiveMedia {
 
   async removeParticipant(roomName: string, identity: string): Promise<void> {
     await ignoreNotFound(this.client().removeParticipant(roomName, identity));
+  }
+
+  async sendToRoom(roomName: string, topic: string, payload: object): Promise<void> {
+    const data = new TextEncoder().encode(JSON.stringify(payload));
+    await ignoreNotFound(
+      this.client().sendData(roomName, data, DataPacket_Kind.RELIABLE, { topic }),
+    );
   }
 
   async issuePass(request: RoomPassRequest): Promise<RoomPass> {

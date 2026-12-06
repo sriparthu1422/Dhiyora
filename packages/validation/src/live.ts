@@ -1,4 +1,9 @@
-import type { ScheduleLiveSessionRequest, UpdateLiveSessionRequest } from '@dhiyora/types';
+import type {
+  ScheduleLiveSessionRequest,
+  SendClassroomMessageRequest,
+  UpdateClassroomChatRequest,
+  UpdateLiveSessionRequest,
+} from '@dhiyora/types';
 import { z } from 'zod';
 import { assignmentTitleSchema } from './assignments.js';
 
@@ -66,3 +71,29 @@ export const liveFormSchema = z.object({
 });
 
 export type LiveFormValues = z.infer<typeof liveFormSchema>;
+
+// ── Classroom chat (Sprint 15, ADR 0018, D3) ────────────────────────────
+
+export const CHAT_MESSAGE_MAX_LENGTH = 1000;
+
+/** Plain text, 1–1,000 characters after trimming. Control characters other than new lines are removed. */
+export const chatMessageBodySchema = z
+  .string({ message: 'Write a message' })
+  // eslint-disable-next-line no-control-regex
+  .transform((value) => value.replace(/[\u0000-\u0009\u000B-\u001F\u007F]/g, '').trim())
+  .pipe(
+    z
+      .string()
+      .min(1, 'Write a message')
+      .max(CHAT_MESSAGE_MAX_LENGTH, `Use at most ${CHAT_MESSAGE_MAX_LENGTH} characters`),
+  );
+
+/** POST /api/live-sessions/:id/messages */
+export const sendClassroomMessageSchema = z.object({
+  body: chatMessageBodySchema,
+}) satisfies z.ZodType<SendClassroomMessageRequest, unknown>;
+
+/** PATCH /api/live-sessions/:id/chat */
+export const updateClassroomChatSchema = z
+  .object({ studentChatEnabled: z.boolean({ message: 'Choose on or off' }) })
+  .strict() satisfies z.ZodType<UpdateClassroomChatRequest, unknown>;

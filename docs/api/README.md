@@ -331,3 +331,19 @@ Phases: `upcoming`, `ready` (can be started), `live`, `ended`, `cancelled`, `mis
 The room pass (`token`) is valid for 10 minutes for connecting, works for that one room only, and
 never grants room administration or recording. Joins reported by the webhook are checked again, and
 people who lost access are removed from the room.
+
+## Classroom chat (Sprint 15)
+
+Chat of one live session (ADR 0018). Access is the session's own: anyone who can't see the session
+gets `404`. Messages are saved first, then the API sends them into the LiveKit room on the topic
+`dhiyora.chat` (`{ type: 'message' | 'removed' | 'settings', … }`); browsers accept chat only from
+the server, never from another participant.
+
+| Endpoint                                                   | Who                                    | Notes                                                                                                                                                   |
+| ---------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/live-sessions/:sessionId/messages`               | teacher, admin (read only), student    | `{ messages, studentChatEnabled, canSend, canModerate }`; the latest 500, oldest first; removed text is `null`                                          |
+| `POST /api/live-sessions/:sessionId/messages`              | class teacher, active enrolled student | `{ body }`: plain text, 1–1,000 characters; only while live (`409`); students not while chat is off (`403`); 20/minute per account; `201` `{ message }` |
+| `DELETE /api/live-sessions/:sessionId/messages/:messageId` | class teacher                          | `204`; shown as "Removed by the teacher"; audited (`live.chat.remove`)                                                                                  |
+| `PATCH /api/live-sessions/:sessionId/chat`                 | class teacher                          | `{ studentChatEnabled }`; while scheduled or live (`409` after); audited (`live.chat.settings`)                                                         |
+
+School administrators get `403` when writing, removing or switching chat.

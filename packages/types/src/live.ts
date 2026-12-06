@@ -108,3 +108,56 @@ export interface JoinLiveSessionResponse {
   /** The reader's identity in the room (their Dhiyora user ID). */
   identity: string;
 }
+
+// ── Classroom chat (Sprint 15, Phase 2.6, ADR 0018) ─────────────────────
+
+/** One chat message. A message removed by the teacher keeps its place but loses its text. */
+export interface ClassroomMessageView {
+  id: string;
+  liveSessionId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: LiveParticipantRole;
+  /** Plain text; never HTML. Null once removed. */
+  body: string | null;
+  createdAt: string;
+  removed: boolean;
+}
+
+export interface ClassroomMessagesResponse {
+  /** Oldest first (the most recent 500). */
+  messages: ClassroomMessageView[];
+  /** Whether students may write (the teacher always may while the class is live). */
+  studentChatEnabled: boolean;
+  /** Whether the reader may write now. The server checks again on every message. */
+  canSend: boolean;
+  /** Whether the reader may remove messages and switch student chat off (the class's teacher). */
+  canModerate: boolean;
+}
+
+export interface SendClassroomMessageRequest {
+  body: string;
+}
+
+export interface ClassroomMessageResponse {
+  message: ClassroomMessageView;
+}
+
+export interface UpdateClassroomChatRequest {
+  studentChatEnabled: boolean;
+}
+
+export interface ClassroomChatSettingsResponse {
+  studentChatEnabled: boolean;
+}
+
+/**
+ * What the API sends into the LiveKit room on this topic. Only the server sends it: browsers
+ * ignore chat events that come from a participant.
+ */
+export const CLASSROOM_CHAT_TOPIC = 'dhiyora.chat';
+
+export type ClassroomChatEvent =
+  | { type: 'message'; message: ClassroomMessageView }
+  | { type: 'removed'; messageId: string }
+  | { type: 'settings'; studentChatEnabled: boolean };

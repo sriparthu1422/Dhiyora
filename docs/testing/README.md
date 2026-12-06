@@ -36,7 +36,7 @@ First Playwright run: `pnpm --filter @dhiyora/web exec playwright install chromi
 Tests named with an acceptance ID (e.g. `CLS-05`) belong to the catalogue in
 `.claude/rules/testing.md`. The mapping is in the release report.
 
-## Live classes (Sprints 13–14)
+## Live classes (Sprints 13–15)
 
 `pnpm db:up` also starts a local LiveKit server (Docker, ports 7880–7882), and the end-to-end tests
 use it.
@@ -47,10 +47,16 @@ use it.
 | LiveKit smoke (API) | `apps/api/test/live/livekit-smoke.e2e-spec.ts` | The real LiveKit server accepts our room, pass and removal calls. Skipped locally without settings; fails in CI |
 | Live classes (UI)   | `apps/web/e2e/live-classes.spec.ts`            | Schedule, start, join and end through the UI, with the real LiveKit server                                      |
 | Video and audio     | `apps/web/e2e/video-audio.spec.ts`             | LIVE-05, LIVE-06; device choice; blocked and missing devices; reconnection (real LiveKit, simulated devices)    |
+| Chat (API)          | `apps/api/test/live/live-chat.e2e-spec.ts`     | CHAT-01/02 via the API; who reads and writes; moderation; rate limit; HTML kept as text; INT-10                 |
+| Screen share, chat  | `apps/web/e2e/screen-share-chat.spec.ts`       | LIVE-07; CHAT-01, CHAT-02 (reload), XSS, removing messages, student chat off, reading after the class           |
+| Chat helpers (unit) | `apps/web/lib/live-chat.spec.ts`               | Merging, reading room events (only the server's shapes), applying them, screen sharing on computers only        |
 | Live media (unit)   | `apps/web/lib/live-media.spec.ts`              | Device error messages, signal labels, tile order, remembered devices, video quality by role                     |
 
 Playwright runs the full Chromium build with Chrome's simulated camera and microphone
 (`--use-fake-device-for-media-stream`); each test grants or refuses the camera and microphone itself.
+The screen sharing test gives the teacher's page a moving test pattern in place of a real screen,
+because the CI machine (Linux, no display) has no screen to capture. Everything after the browser's
+picker is real: publishing to LiveKit and the student's view.
 
 ## Continuous integration
 

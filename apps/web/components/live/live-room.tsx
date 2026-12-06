@@ -1,6 +1,11 @@
 'use client';
 
-import type { LiveSessionDetail } from '@dhiyora/types';
+import {
+  CLASSROOM_CHAT_TOPIC,
+  type ClassroomChatEvent,
+  type ClassroomMessagesResponse,
+  type LiveSessionDetail,
+} from '@dhiyora/types';
 import {
   Alert,
   AlertDescription,
@@ -24,19 +29,22 @@ import {
   Room,
   RoomEvent,
   type RoomOptions,
+  ScreenSharePresets,
   supportsAudioOutputSelection,
   Track,
   VideoPresets,
 } from 'livekit-client';
-import { ArrowLeftIcon, MicOffIcon, UsersIcon, Volume2Icon } from 'lucide-react';
+import { ArrowLeftIcon, MessageSquareIcon, MicOffIcon, UsersIcon, Volume2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api/client';
 import { fetchLiveSession, joinLiveSession, liveKeys } from '@/lib/api/live';
+import { applyChatEvent, canShareScreen, parseChatEvent } from '@/lib/live-chat';
 import {
   type DeviceKind,
   type DevicePrefs,
+  deviceFailure,
   type DeviceProblem,
   deviceProblem,
   loadDevicePrefs,
@@ -46,6 +54,7 @@ import {
   videoQuality,
 } from '@/lib/live-media';
 import { errorText } from '../classes/shared';
+import { ChatPanel } from './chat';
 import { EndClassButton } from './live-classes';
 import {
   DevicePicker,
@@ -53,6 +62,8 @@ import {
   MediaButtons,
   type Person,
   RemoteAudio,
+  ScreenView,
+  ShareScreenButton,
   VideoTile,
 } from './media';
 import { PhaseBadge, SessionTime } from './shared';
@@ -91,6 +102,7 @@ function peopleIn(room: Room): Person[] {
       const me = p === room.localParticipant;
       const camera = p.getTrackPublication(Track.Source.Camera);
       const mic = p.getTrackPublication(Track.Source.Microphone);
+      const screen = p.getTrackPublication(Track.Source.ScreenShare);
       const cameraOn = !!camera && !camera.isMuted;
       return {
         identity: p.identity,
@@ -103,6 +115,10 @@ function peopleIn(room: Room): Person[] {
         micOn: !!mic && !mic.isMuted,
         video: cameraOn ? camera.videoTrack : undefined,
         audio: !me ? mic?.audioTrack : undefined,
+        screen: screen && !screen.isMuted ? screen.videoTrack : undefined,
+        screenAudio: !me
+          ? p.getTrackPublication(Track.Source.ScreenShareAudio)?.audioTrack
+          : undefined,
       };
     }),
   );
@@ -209,7 +225,11 @@ export function LiveRoomPage({ sessionId, role }: { sessionId: string; role: Rol
       {data.actions.join ? (
         <Classroom session={data} role={role} />
       ) : (
-        <NotLive session={data} onRefresh={() => void session.refetch()} />
+        <>
+          <NotLive session={data} onRefresh={() => void session.refetch()} />
+          {/* CHAT-02: the chat of a finished class can still be read. */}
+          {data.phase === 'ended' && <ChatPanel sessionId={data.id} live={false} />}
+        </>
       )}
     </>
   );
@@ -253,6 +273,27 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
   const [devices, setDevices] = useState<Devices>(NO_DEVICES);
   const [active, setActive] = useState<DevicePrefs>({});
   const [attempt, setAttempt] = useState(0);
+  const [sharingBusy, setSharingBusy] = useState(false);
+  const [unread, setUnread] = useState(0);
+  const chatRef = useRef<HTMLDivElement>(null);
+
+  /** Chat events the API sent into the room (Sprint 15, D1), applied to the chat's query. */
+  const onChat = useCallback(
+    (event: ClassroomChatEvent) => {
+      queryClient.setQueryData<ClassroomMessagesResponse>(liveKeys.chat(session.id), (data) =>
+        data ? applyChatEvent(data, event, session.id) : data,
+      );
+    },
+    [queryClient, session.id],
+  );
+
+  /** New messages while the chat is off screen (phones) are counted until it is opened. */
+  const countUnread = useCallback((count: number) => {
+    const el = chatRef.current;
+    if (!el) return;
+    const box = el.getBoundingClientRect();
+    if (box.top >= window.innerHeight || box.bottom <= 0) setUnread((n) => n + count);
+  }, []);
 
   const refreshDevices = useCallback(async (room: Room) => {
     const list = await listDevices();
@@ -319,7 +360,17 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
       .on(RoomEvent.LocalTrackUnpublished, update)
       .on(RoomEvent.ActiveSpeakersChanged, update)
       .on(RoomEvent.ConnectionQualityChanged, update)
-      .on(RoomEvent.Reconnected, update)
+      .on(RoomEvent.Reconnected, () => {
+        update();
+        // Messages sent while the connection was down are read from the saved history.
+        void queryClient.invalidateQueries({ queryKey: liveKeys.chat(session.id) });
+      })
+      .on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
+        // Chat comes only from the API (the server has no participant); anything else is ignored.
+        if (topic !== CLASSROOM_CHAT_TOPIC || participant || cancelled) return;
+        const event = parseChatEvent(payload);
+        if (event) onChat(event);
+      })
       .on(RoomEvent.AudioPlaybackStatusChanged, () => setAudioBlocked(!room.canPlaybackAudio))
       // A device failing later (unplugged, taken by another app) is explained the same way.
       .on(RoomEvent.MediaDevicesError, (error, kind) => {
@@ -352,6 +403,7 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
         update();
         setAudioBlocked(!room.canPlaybackAudio);
         void refreshDevices(room);
+        void queryClient.invalidateQueries({ queryKey: liveKeys.chat(session.id) });
         // Everyone joins with both off (D2); after "Try again", what was on comes back on.
         for (const kind of ['microphone', 'camera'] as const) {
           if (wanted.current[kind] && !cancelled) await setDevice(room, kind, true);
@@ -368,7 +420,42 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
       void room.disconnect();
       roomRef.current = null;
     };
-  }, [session.id, attempt, queryClient, role, refreshDevices, setDevice]);
+  }, [session.id, attempt, queryClient, role, refreshDevices, setDevice, onChat]);
+
+  /** S15-1: the teacher shares a screen, window or tab (with the tab's sound if chosen). */
+  const shareScreen = useCallback(async () => {
+    const room = roomRef.current;
+    if (!room) return;
+    const on = !room.localParticipant.isScreenShareEnabled;
+    setSharingBusy(true);
+    setDeviceIssue(null);
+    try {
+      await room.localParticipant.setScreenShareEnabled(
+        on,
+        {
+          audio: true,
+          contentHint: 'detail',
+          resolution: ScreenSharePresets.h1080fps15.resolution,
+          selfBrowserSurface: 'exclude',
+          surfaceSwitching: 'include',
+        },
+        { videoEncoding: ScreenSharePresets.h1080fps15.encoding },
+      );
+    } catch (error) {
+      // Closing the browser's picker without choosing is not a problem worth a message.
+      if (deviceFailure(error) !== 'PermissionDenied' && roomRef.current === room) {
+        setDeviceIssue({
+          title: 'Couldn’t share your screen',
+          description: 'Try again, or choose another window or tab.',
+        });
+      }
+    } finally {
+      if (roomRef.current === room) {
+        setSharingBusy(false);
+        setPeople(peopleIn(room));
+      }
+    }
+  }, []);
 
   const toggle = useCallback(
     (kind: DeviceKind) => {
@@ -416,146 +503,194 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
   const reconnecting =
     state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting;
   const me = people.find((p) => p.me);
+  const sharer = people.find((p) => p.screen);
   return (
-    <>
-      <Card>
-        <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
-          <div className="space-y-1.5">
-            <CardTitle>
-              <h2>Classroom</h2>
-            </CardTitle>
-            <CardDescription>
-              <span
-                className="inline-flex items-center gap-2"
-                role="status"
-                data-testid="room-connection"
-              >
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start">
+      <div className="min-w-0 space-y-4">
+        <Card>
+          <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-3">
+            <div className="space-y-1.5">
+              <CardTitle>
+                <h2>Classroom</h2>
+              </CardTitle>
+              <CardDescription>
                 <span
-                  aria-hidden
-                  className={`size-2 rounded-full ${
-                    connected ? 'bg-success' : reconnecting ? 'bg-warning' : 'bg-muted-foreground'
-                  }`}
+                  className="inline-flex items-center gap-2"
+                  role="status"
+                  data-testid="room-connection"
+                >
+                  <span
+                    aria-hidden
+                    className={`size-2 rounded-full ${
+                      connected ? 'bg-success' : reconnecting ? 'bg-warning' : 'bg-muted-foreground'
+                    }`}
+                  />
+                  {STATE_LABEL[state]}
+                </span>
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {role === 'teacher' && (
+                <EndClassButton
+                  session={session}
+                  onEnded={() => router.push('/teacher/live-classes')}
                 />
-                {STATE_LABEL[state]}
-              </span>
-            </CardDescription>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {role === 'teacher' && (
-              <EndClassButton
-                session={session}
-                onEnded={() => router.push('/teacher/live-classes')}
-              />
+              )}
+              <Button variant="outline" onClick={() => void leave()}>
+                Leave
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {problem && (
+              <Alert variant="destructive" data-testid="room-problem">
+                <AlertTitle>{problem}</AlertTitle>
+                {problem === 'The connection was lost.' || problem.startsWith('Couldn’t') ? (
+                  <AlertDescription>
+                    <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
+                      Try again
+                    </Button>
+                  </AlertDescription>
+                ) : null}
+              </Alert>
             )}
-            <Button variant="outline" onClick={() => void leave()}>
-              Leave
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {problem && (
-            <Alert variant="destructive" data-testid="room-problem">
-              <AlertTitle>{problem}</AlertTitle>
-              {problem === 'The connection was lost.' || problem.startsWith('Couldn’t') ? (
+            {reconnecting && (
+              <Alert data-testid="room-reconnecting">
+                <AlertTitle>Your connection dropped. Reconnecting…</AlertTitle>
                 <AlertDescription>
-                  <Button variant="outline" size="sm" onClick={() => setAttempt((n) => n + 1)}>
-                    Try again
+                  Stay on this page: your camera and microphone come back when you reconnect.
+                </AlertDescription>
+              </Alert>
+            )}
+            {audioBlocked && connected && (
+              <Alert data-testid="room-audio-blocked">
+                <AlertTitle>Your browser is waiting before playing sound</AlertTitle>
+                <AlertDescription>
+                  <Button size="sm" onClick={() => void startAudio()}>
+                    <Volume2Icon aria-hidden /> Start audio
                   </Button>
                 </AlertDescription>
-              ) : null}
-            </Alert>
-          )}
-          {reconnecting && (
-            <Alert data-testid="room-reconnecting">
-              <AlertTitle>Your connection dropped. Reconnecting…</AlertTitle>
-              <AlertDescription>
-                Stay on this page: your camera and microphone come back when you reconnect.
-              </AlertDescription>
-            </Alert>
-          )}
-          {audioBlocked && connected && (
-            <Alert data-testid="room-audio-blocked">
-              <AlertTitle>Your browser is waiting before playing sound</AlertTitle>
-              <AlertDescription>
-                <Button size="sm" onClick={() => void startAudio()}>
-                  <Volume2Icon aria-hidden /> Start audio
-                </Button>
-              </AlertDescription>
-            </Alert>
-          )}
-          {deviceIssue && (
-            <Alert variant="destructive" data-testid="device-problem">
-              <AlertTitle>{deviceIssue.title}</AlertTitle>
-              <AlertDescription>{deviceIssue.description}</AlertDescription>
-            </Alert>
-          )}
-          <MediaButtons
-            cameraOn={!!me?.cameraOn}
-            micOn={!!me?.micOn}
-            busy={busy}
-            disabled={!connected}
-            onToggle={toggle}
-          />
-          {people.length > 0 && (
-            <div
-              className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
-              data-testid="video-grid"
-            >
-              {people.map((p) => (
-                <VideoTile key={p.identity} person={p} />
-              ))}
+              </Alert>
+            )}
+            {deviceIssue && (
+              <Alert variant="destructive" data-testid="device-problem">
+                <AlertTitle>{deviceIssue.title}</AlertTitle>
+                <AlertDescription>{deviceIssue.description}</AlertDescription>
+              </Alert>
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <MediaButtons
+                cameraOn={!!me?.cameraOn}
+                micOn={!!me?.micOn}
+                busy={busy}
+                disabled={!connected}
+                onToggle={toggle}
+              />
+              {role === 'teacher' &&
+                (canShareScreen() ? (
+                  <ShareScreenButton
+                    sharing={!!me?.screen}
+                    busy={sharingBusy}
+                    disabled={!connected}
+                    onToggle={() => void shareScreen()}
+                  />
+                ) : (
+                  <p className="text-sm text-muted-foreground">Screen sharing needs a computer.</p>
+                ))}
+              <Button
+                variant="outline"
+                className="lg:hidden"
+                onClick={() => {
+                  setUnread(0);
+                  chatRef.current?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                <MessageSquareIcon aria-hidden /> Chat
+                {unread > 0 && (
+                  <Badge variant="info" data-testid="chat-unread">
+                    {unread} new
+                  </Badge>
+                )}
+              </Button>
             </div>
-          )}
-          {people.map((p) => (p.audio ? <RemoteAudio key={p.identity} track={p.audio} /> : null))}
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Your devices</h2>
-          </CardTitle>
-          <CardDescription>Your choice is remembered on this browser only.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <DevicePicker
-            devices={devices}
-            active={active}
-            canChooseSpeaker={supportsAudioOutputSelection()}
-            onChoose={(kind, id) => void choose(kind, id)}
-          />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 className="inline-flex items-center gap-2">
-              <UsersIcon aria-hidden className="size-4" /> In the room ({people.length})
-            </h2>
-          </CardTitle>
-        </CardHeader>
-        <CardContent>
-          {people.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Nobody is connected.</p>
-          ) : (
-            <ul className="space-y-2" data-testid="room-people">
-              {people.map((p) => (
-                <li key={p.identity} className="flex items-center gap-2" data-testid="room-person">
-                  <span className="break-words">{p.name}</span>
-                  {p.host && <Badge variant="info">Teacher</Badge>}
-                  {p.me && <span className="text-sm text-muted-foreground">(you)</span>}
-                  {!p.micOn && (
-                    <MicOffIcon
-                      role="img"
-                      aria-label="Microphone off"
-                      className="size-4 text-muted-foreground"
-                    />
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </CardContent>
-      </Card>
-    </>
+            {sharer?.screen && <ScreenView person={{ ...sharer, screen: sharer.screen }} />}
+            {people.length > 0 && (
+              <div
+                className={
+                  sharer
+                    ? 'grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4'
+                    : 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3'
+                }
+                data-testid="video-grid"
+              >
+                {people.map((p) => (
+                  <VideoTile key={p.identity} person={p} />
+                ))}
+              </div>
+            )}
+            {people.map((p) => (p.audio ? <RemoteAudio key={p.identity} track={p.audio} /> : null))}
+            {people.map((p) =>
+              p.screenAudio ? (
+                <RemoteAudio key={`${p.identity}-screen`} track={p.screenAudio} />
+              ) : null,
+            )}
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2>Your devices</h2>
+            </CardTitle>
+            <CardDescription>Your choice is remembered on this browser only.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <DevicePicker
+              devices={devices}
+              active={active}
+              canChooseSpeaker={supportsAudioOutputSelection()}
+              onChoose={(kind, id) => void choose(kind, id)}
+            />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2 className="inline-flex items-center gap-2">
+                <UsersIcon aria-hidden className="size-4" /> In the room ({people.length})
+              </h2>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {people.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Nobody is connected.</p>
+            ) : (
+              <ul className="space-y-2" data-testid="room-people">
+                {people.map((p) => (
+                  <li
+                    key={p.identity}
+                    className="flex items-center gap-2"
+                    data-testid="room-person"
+                  >
+                    <span className="break-words">{p.name}</span>
+                    {p.host && <Badge variant="info">Teacher</Badge>}
+                    {p.me && <span className="text-sm text-muted-foreground">(you)</span>}
+                    {!p.micOn && (
+                      <MicOffIcon
+                        role="img"
+                        aria-label="Microphone off"
+                        className="size-4 text-muted-foreground"
+                      />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+      <div ref={chatRef} className="lg:sticky lg:top-4">
+        <ChatPanel sessionId={session.id} live onNewMessages={countUnread} />
+      </div>
+    </div>
   );
 }

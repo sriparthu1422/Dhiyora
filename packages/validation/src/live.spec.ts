@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { liveFormSchema, scheduleLiveSessionSchema, updateLiveSessionSchema } from './live.js';
+import {
+  CHAT_MESSAGE_MAX_LENGTH,
+  liveFormSchema,
+  scheduleLiveSessionSchema,
+  sendClassroomMessageSchema,
+  updateClassroomChatSchema,
+  updateLiveSessionSchema,
+} from './live.js';
 
 const valid = {
   title: 'Algebra review',
@@ -57,5 +64,50 @@ describe('liveFormSchema', () => {
   });
   it('needs a date and time', () => {
     expect(liveFormSchema.safeParse({ ...form, startsAt: '' }).success).toBe(false);
+  });
+});
+
+describe('sendClassroomMessageSchema (Sprint 15)', () => {
+  it('keeps plain text, trimmed, with its line breaks', () => {
+    expect(sendClassroomMessageSchema.parse({ body: '  Hello\nclass  ' }).body).toBe(
+      'Hello\nclass',
+    );
+  });
+
+  it('keeps HTML as text (it is never rendered as HTML)', () => {
+    const body = '<img src=x onerror="alert(1)">';
+    expect(sendClassroomMessageSchema.parse({ body }).body).toBe(body);
+  });
+
+  it('removes control characters other than new lines', () => {
+    expect(sendClassroomMessageSchema.parse({ body: 'a\u0000b\u0007c\r\nd' }).body).toBe('abc\nd');
+  });
+
+  it.each([
+    ['an empty message', { body: '   ' }],
+    ['only control characters', { body: '\u0001\u0002' }],
+    ['a message that is too long', { body: 'x'.repeat(CHAT_MESSAGE_MAX_LENGTH + 1) }],
+    ['no body', {}],
+    ['a number', { body: 7 }],
+  ])('refuses %s', (_label, value) => {
+    expect(sendClassroomMessageSchema.safeParse(value).success).toBe(false);
+  });
+
+  it('accepts exactly the longest message', () => {
+    const body = 'x'.repeat(CHAT_MESSAGE_MAX_LENGTH);
+    expect(sendClassroomMessageSchema.parse({ body }).body).toHaveLength(CHAT_MESSAGE_MAX_LENGTH);
+  });
+});
+
+describe('updateClassroomChatSchema (Sprint 15)', () => {
+  it('accepts on or off only', () => {
+    expect(updateClassroomChatSchema.parse({ studentChatEnabled: false })).toEqual({
+      studentChatEnabled: false,
+    });
+    expect(updateClassroomChatSchema.safeParse({ studentChatEnabled: 'no' }).success).toBe(false);
+    expect(updateClassroomChatSchema.safeParse({}).success).toBe(false);
+    expect(
+      updateClassroomChatSchema.safeParse({ studentChatEnabled: true, extra: 1 }).success,
+    ).toBe(false);
   });
 });

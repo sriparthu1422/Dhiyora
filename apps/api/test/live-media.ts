@@ -15,12 +15,14 @@ export const TEST_LIVEKIT = {
 /**
  * Stand-in for the LiveKit server in API integration tests. Room passes and webhook signatures go
  * through the real LiveKitMedia code (real JWTs); only the calls to the LiveKit server (open,
- * close, remove) are recorded here instead of sent.
+ * close, remove, send) are recorded here instead of sent.
  */
 export class FakeLiveMedia extends LiveKitMedia {
   readonly openRooms = new Set<string>();
   readonly closedRooms: string[] = [];
   readonly removed: Array<{ roomName: string; identity: string }> = [];
+  /** What the API sent into rooms (classroom chat), decoded. */
+  readonly sent: Array<{ roomName: string; topic: string; payload: unknown }> = [];
   /** Makes the next call to the LiveKit server fail (LiveKit unreachable). */
   failNext = false;
 
@@ -53,7 +55,15 @@ export class FakeLiveMedia extends LiveKitMedia {
     return Promise.resolve();
   }
 
+  override sendToRoom(roomName: string, topic: string, payload: object): Promise<void> {
+    this.maybeFail();
+    // Round-trip through JSON, as the real call does.
+    this.sent.push({ roomName, topic, payload: JSON.parse(JSON.stringify(payload)) as unknown });
+    return Promise.resolve();
+  }
+
   reset(): void {
+    this.sent.length = 0;
     this.openRooms.clear();
     this.closedRooms.length = 0;
     this.removed.length = 0;

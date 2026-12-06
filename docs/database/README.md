@@ -155,6 +155,12 @@ Sprint 13 (ADR 0016) records each live session's times, status and end reason (`
 from LiveKit's signed webhook, for live attendance in Sprint 20. `recordingEnabled` is stored but
 nothing records before Sprint 19.
 
+Sprint 15 (ADR 0018, migration `20261214090000_classroom_chat`) adds
+`LiveSession.studentChatEnabled` (default on), the teacher's switch for student chat. Chat messages
+are saved in `ClassroomMessage` before they are sent into the room, so the history never depends on
+the live connection. A message the teacher removes keeps its row (`deletedAt`, `deletedById`); the
+API no longer returns its text.
+
 ## Roles and permissions
 
 Defined in [`apps/api/src/database/permission-catalogue.ts`](../../apps/api/src/database/permission-catalogue.ts)

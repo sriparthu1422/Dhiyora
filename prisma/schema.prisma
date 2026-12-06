@@ -817,25 +817,27 @@ model AccessRequest {
 
 /// A scheduled live class of one Dhiyora class, hosted by the class's teacher.
 model LiveSession {
-  id               String                @id @default(cuid())
-  schoolId         String
-  classId          String
-  hostId           String
-  title            String
-  description      String?
-  scheduledStartAt DateTime
-  scheduledEndAt   DateTime
-  status           LiveSessionStatus     @default(SCHEDULED)
-  startedAt        DateTime?
-  endedAt          DateTime?
-  endReason        LiveSessionEndReason?
-  cancelledAt      DateTime?
+  id                 String                @id @default(cuid())
+  schoolId           String
+  classId            String
+  hostId             String
+  title              String
+  description        String?
+  scheduledStartAt   DateTime
+  scheduledEndAt     DateTime
+  status             LiveSessionStatus     @default(SCHEDULED)
+  startedAt          DateTime?
+  endedAt            DateTime?
+  endReason          LiveSessionEndReason?
+  cancelledAt        DateTime?
   /// LiveKit room name, unique per session (`dhiyora-<id>`).
-  roomName         String                @unique
+  roomName           String                @unique
   /// Recording is switched on per session from Sprint 19 (consent rules first).
-  recordingEnabled Boolean               @default(false)
-  createdAt        DateTime              @default(now())
-  updatedAt        DateTime              @updatedAt
+  recordingEnabled   Boolean               @default(false)
+  /// Students may write in the classroom chat (the teacher can switch it off, Sprint 15).
+  studentChatEnabled Boolean               @default(true)
+  createdAt          DateTime              @default(now())
+  updatedAt          DateTime              @updatedAt
 
   school School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   class  Class          @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
