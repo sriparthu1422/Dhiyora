@@ -19,6 +19,7 @@
     "@dhiyora/validation": "workspace:*",
     "@hookform/resolvers": "^7.0.9",
     "@tanstack/react-query": "^5.108.4",
+    "konva": "^10.13.0",
     "livekit-client": "^2.26.2",
     "lucide-react": "^1.84.0",
     "next": "16.4.6",
@@ -26,7 +27,9 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "^7.92.0",
-    "sonner": "^2.0.8"
+    "react-konva": "^19.3.2",
+    "sonner": "^2.0.8",
+    "yjs": "^13.6.33"
   },
   "devDependencies": {
     "@dhiyora/config": "workspace:*",

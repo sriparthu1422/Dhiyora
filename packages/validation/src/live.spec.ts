@@ -9,6 +9,8 @@ import {
   updateClassroomChatSchema,
   updateLiveSessionSchema,
   updateStudentAccessSchema,
+  updateWhiteboardSchema,
+  checkWhiteboardImage,
 } from './live.js';
 
 const valid = {
@@ -139,5 +141,47 @@ describe('classroom controls schemas (Sprint 16)', () => {
     expect(updateStudentAccessSchema.safeParse({}).success).toBe(false);
     expect(updateStudentAccessSchema.safeParse({ cameraAllowed: 1 }).success).toBe(false);
     expect(updateStudentAccessSchema.safeParse({ blocked: true }).success).toBe(false);
+  });
+
+  it('accepts the whiteboard permission (Sprint 17)', () => {
+    expect(updateStudentAccessSchema.parse({ whiteboardAllowed: true })).toEqual({
+      whiteboardAllowed: true,
+    });
+    expect(updateStudentAccessSchema.safeParse({ whiteboardAllowed: 'yes' }).success).toBe(false);
+  });
+});
+
+describe('updateWhiteboardSchema', () => {
+  it('accepts only "everyone can draw" on or off', () => {
+    expect(updateWhiteboardSchema.parse({ studentsCanDraw: true })).toEqual({
+      studentsCanDraw: true,
+    });
+    expect(updateWhiteboardSchema.safeParse({}).success).toBe(false);
+    expect(updateWhiteboardSchema.safeParse({ studentsCanDraw: 'on' }).success).toBe(false);
+    expect(updateWhiteboardSchema.safeParse({ studentsCanDraw: true, epoch: 2 }).success).toBe(
+      false,
+    );
+  });
+});
+
+describe('checkWhiteboardImage', () => {
+  it('allows PNG, JPEG and WebP images up to 5 MB', () => {
+    expect(checkWhiteboardImage({ name: 'diagram.PNG', size: 1000 })).toBeNull();
+    expect(checkWhiteboardImage({ name: 'photo.jpeg', size: 5 * 1024 * 1024 })).toBeNull();
+    expect(checkWhiteboardImage({ name: 'map.webp', size: 10 })).toBeNull();
+  });
+
+  it.each([
+    ['a GIF', { name: 'a.gif', size: 10 }, 'Use a PNG, JPEG or WebP image.'],
+    ['an SVG', { name: 'a.svg', size: 10 }, 'Use a PNG, JPEG or WebP image.'],
+    ['no extension', { name: 'png', size: 10 }, 'Use a PNG, JPEG or WebP image.'],
+    ['an empty file', { name: 'a.png', size: 0 }, 'This file is empty.'],
+    [
+      'a file over 5 MB',
+      { name: 'a.png', size: 5 * 1024 * 1024 + 1 },
+      'An image for the whiteboard can be at most 5 MB.',
+    ],
+  ])('refuses %s', (_case, file, message) => {
+    expect(checkWhiteboardImage(file)).toBe(message);
   });
 });

@@ -222,5 +222,20 @@ export type {
   SendClassroomMessageRequest,
   UpdateClassroomChatRequest,
   UpdateLiveSessionRequest,
+  UpdateWhiteboardRequest,
+  WhiteboardEvent,
+  WhiteboardImageResponse,
+  WhiteboardImageView,
+  WhiteboardResponse,
+  WhiteboardSettingsResponse,
+  WhiteboardSnapshotResponse,
+  WhiteboardSnapshotsResponse,
+  WhiteboardSnapshotView,
+  WhiteboardState,
 } from './live.js';
-export { CLASSROOM_CHAT_TOPIC, CLASSROOM_CONTROLS_TOPIC } from './live.js';
+export {
+  CLASSROOM_CHAT_TOPIC,
+  CLASSROOM_CONTROLS_TOPIC,
+  WHITEBOARD_TOPIC,
+  WHITEBOARD_UPDATE_CONTENT_TYPE,
+} from './live.js';

@@ -23,6 +23,7 @@ function isMe(value: unknown): value is LiveMyControls {
     isBool(m.cameraAllowed) &&
     isBool(m.screenShareAllowed) &&
     isBool(m.chatAllowed) &&
+    isBool(m.whiteboardAllowed) &&
     isBool(m.blocked)
   );
 }

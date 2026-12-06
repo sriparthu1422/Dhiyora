@@ -1,5 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { copyFile, mkdir, rm } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { access, copyFile, mkdir, rm } from 'node:fs/promises';
+import type { Readable } from 'node:stream';
 import { dirname, resolve, sep } from 'node:path';
 import { type FileDisposition, FileStorage, type SignedUrlOptions } from './file-storage.js';
 
@@ -42,6 +44,12 @@ export class LocalFileStorage extends FileStorage {
 
   async delete(key: string): Promise<void> {
     await rm(this.pathFor(key), { force: true });
+  }
+
+  async read(key: string): Promise<Readable> {
+    const path = this.pathFor(key);
+    await access(path); // a missing file fails here, not later while streaming
+    return createReadStream(path);
   }
 
   signedUrl(key: string, options: SignedUrlOptions): Promise<string> {

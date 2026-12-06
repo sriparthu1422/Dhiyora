@@ -108,7 +108,15 @@ describe('LocalFileStorage', () => {
     expect(new LocalFileStorage(join(dir, 'store'), 'y'.repeat(32)).verify(token)).toBeNull();
     expect(storage.verify('garbage')).toBeNull();
 
+    // Read back for serving through the API (Sprint 17).
+    const chunks: Buffer[] = [];
+    for await (const chunk of await storage.read('schools/s/classes/c/materials/m1')) {
+      chunks.push(chunk as Buffer);
+    }
+    expect(Buffer.concat(chunks)).toEqual(sampleFiles.pdf());
+
     await storage.delete('schools/s/classes/c/materials/m1');
+    await expect(storage.read('schools/s/classes/c/materials/m1')).rejects.toThrow();
     await expect(stat(storage.pathFor('schools/s/classes/c/materials/m1'))).rejects.toThrow();
     await storage.delete('schools/s/classes/c/materials/m1'); // deleting twice is fine
   });

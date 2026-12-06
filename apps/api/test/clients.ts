@@ -36,6 +36,13 @@ export async function signIn(
     patch: (path: string, body: object) =>
       agent.patch(`/api${path}`).set(CSRF_HEADER, csrf).send(body),
     put: (path: string, body: object) => agent.put(`/api${path}`).set(CSRF_HEADER, csrf).send(body),
+    /** A POST whose body is raw bytes (e.g. a whiteboard change, Sprint 17). */
+    postBytes: (path: string, bytes: Uint8Array, contentType: string) =>
+      agent
+        .post(`/api${path}`)
+        .set(CSRF_HEADER, csrf)
+        .set('Content-Type', contentType)
+        .send(Buffer.from(bytes)),
     delete: (path: string) => agent.delete(`/api${path}`).set(CSRF_HEADER, csrf),
     /** Multipart upload: text fields plus one file in the `file` field. */
     upload: (

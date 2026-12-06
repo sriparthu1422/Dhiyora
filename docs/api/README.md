@@ -378,3 +378,30 @@ Also changed in Sprint 16:
   room pass carries only what the teacher allows them to publish.
 - `POST /api/live-sessions/:sessionId/messages`: `403` "The teacher has turned off chat for you."
   for a student whose chat is off; `GET …/messages` adds `mutedForYou`.
+
+## Whiteboard (Sprint 17)
+
+One board per live session (ADR 0020). Access is the session's own (`404` for anyone who can't see
+it). Changes are Yjs updates, sent as raw bytes with the content type
+`application/x-dhiyora-whiteboard-update` (anything else is `415`). The API checks each one, saves
+it, and sends it into the LiveKit room on the topic `dhiyora.whiteboard` as
+`{ type: 'update' | 'fetch' | 'reset' | 'settings' }`, only from the server.
+
+| Endpoint                                                              | Who                     | Notes                                                                                                                                                                     |
+| --------------------------------------------------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/live-sessions/:sessionId/whiteboard`                        | teacher, admin, student | `{ board: { epoch, update, canDraw, drawRefusal, canManage, studentsCanDraw, live, myClientIds } }`; `?since=` (base64 state vector) returns only what is missing (WB-05) |
+| `POST /api/live-sessions/:sessionId/whiteboard/updates?epoch=`        | who may draw (D3)       | Raw bytes, up to 256 KB; `204`. `403` not allowed or not your item (D4); `409` old epoch or out of sync; `413` too large; 900/minute per account, no per-address limit    |
+| `PATCH /api/live-sessions/:sessionId/whiteboard`                      | class teacher           | `{ studentsCanDraw }` ("Everyone can draw"), answers `{ studentsCanDraw }`; audited (`live.whiteboard.settings`)                                                          |
+| `GET /api/live-sessions/:sessionId/whiteboard/snapshots`              | class teacher           | Saved copies: `{ snapshots: [{ id, createdAt, createdByName, automatic, sizeBytes }] }`                                                                                   |
+| `POST /api/live-sessions/:sessionId/whiteboard/snapshots`             | class teacher           | Save a copy (up to 50); 10/minute; audited (`live.whiteboard.save`)                                                                                                       |
+| `POST /api/live-sessions/:sessionId/whiteboard/snapshots/:id/restore` | class teacher           | Saves the current board, then brings the copy back for everyone (new epoch); `204`; 10/minute; audited (`live.whiteboard.restore`)                                        |
+| `POST /api/live-sessions/:sessionId/whiteboard/images`                | who may draw            | Multipart `file`: PNG, JPEG or WebP up to 5 MB (D7); `{ image: { fileId, url } }`; 30/minute                                                                              |
+| `GET /api/live-sessions/:sessionId/whiteboard/images/:fileId`         | anyone who can see it   | The image, same-origin only; `404` for another class's or school's image, or a file that isn't a whiteboard image                                                         |
+
+Drawing works only while the class is live; after it the board is read only. The teacher always
+draws; a student only if allowed for them or for everyone. School administrators read only.
+
+Also changed in Sprint 17:
+
+- `PATCH /api/live-sessions/:sessionId/participants/:userId` accepts `whiteboardAllowed`
+  ("Can draw on the whiteboard"); the controls' `me` and `students` include it.

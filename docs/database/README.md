@@ -80,12 +80,12 @@ erDiagram
 All eight classroom tables are created in Sprint 13 (ADR 0016); each carries `schoolId` with
 composite foreign keys, like Layer 1.
 
-| Area          | Entities                                              | Used from |
-| ------------- | ----------------------------------------------------- | --------- |
-| Live sessions | LiveSession, LiveSessionParticipant, LiveSessionEvent | Sprint 13 |
-| Chat          | ClassroomMessage                                      | Sprint 15 |
-| Whiteboard    | WhiteboardDocument, WhiteboardSnapshot                | Sprint 17 |
-| Recordings    | Recording, RecordingAccess                            | Sprint 19 |
+| Area          | Entities                                                                   | Used from |
+| ------------- | -------------------------------------------------------------------------- | --------- |
+| Live sessions | LiveSession, LiveSessionParticipant, LiveSessionEvent                      | Sprint 13 |
+| Chat          | ClassroomMessage                                                           | Sprint 15 |
+| Whiteboard    | WhiteboardDocument, WhiteboardSnapshot, WhiteboardUpdate, WhiteboardClient | Sprint 17 |
+| Recordings    | Recording, RecordingAccess                                                 | Sprint 19 |
 
 ```mermaid
 erDiagram
@@ -169,6 +169,17 @@ off by default); and `blockedAt` / `blockedById` for a student the teacher remov
 `HAND_LOWERED`, `PARTICIPANT_MUTED`, `PERMISSIONS_CHANGED` and `PARTICIPANT_READMITTED`. The
 teacher may act before LiveKit reports a student, so the API creates the participant row when
 needed.
+
+Sprint 17 (ADR 0020, migration `20261221090000_whiteboard`) adds the whiteboard. `WhiteboardDocument`
+is now one per session (`@@unique([liveSessionId, schoolId])`) and holds the folded Yjs board (`state`), its
+`epoch` (raised when a saved copy is brought back) and `seq` (the last change folded in). Each accepted change
+is a `WhiteboardUpdate` row (`documentId`, `seq`, `data`, `userId`), folded into the board after 200 rows or
+512 KB and when the class ends. `WhiteboardClient` records which account owns each Yjs client ID, so a student
+can't write as someone else's browser. Saved copies are `WhiteboardSnapshot` rows (automatic ones, saved at
+the end of the class, have no `createdById`). `LiveSession.studentsCanDraw` and
+`LiveSessionParticipant.whiteboardAllowed` (both off by default) say which students may draw. `FilePurpose`
+gains `WHITEBOARD_IMAGE`; `LiveSessionEventType` gains `WHITEBOARD_SETTINGS_CHANGED`, `WHITEBOARD_SAVED` and
+`WHITEBOARD_RESTORED`. All whiteboard rows carry `schoolId`.
 
 ## Roles and permissions
 

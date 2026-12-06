@@ -13,10 +13,12 @@ import { LiveMedia } from './live-media.js';
 import { LivePresenceService } from './live-presence.service.js';
 import { LiveSessionsService } from './live-sessions.service.js';
 import { LiveKitMedia } from './livekit-media.js';
+import { WhiteboardController } from './whiteboard.controller.js';
+import { WhiteboardService } from './whiteboard.service.js';
 
 /**
  * Live classes (Layer 2: Sprint 13, ADR 0016), classroom chat (Sprint 15, ADR 0018) and classroom
- * controls (Sprint 16, ADR 0019).
+ * controls (Sprint 16, ADR 0019) and the whiteboard (Sprint 17, ADR 0020).
  */
 @Module({
   imports: [ClassesModule],
@@ -25,6 +27,7 @@ import { LiveKitMedia } from './livekit-media.js';
     LiveSessionsController,
     LiveChatController,
     LiveControlsController,
+    WhiteboardController,
     LiveWebhookController,
   ],
   providers: [
@@ -33,6 +36,7 @@ import { LiveKitMedia } from './livekit-media.js';
     LivePresenceService,
     LiveChatService,
     LiveControlsService,
+    WhiteboardService,
   ],
   exports: [LiveSessionsService],
 })
