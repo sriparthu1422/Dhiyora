@@ -408,8 +408,11 @@ export class LiveSessionsService {
 
   // ── Helpers ──────────────────────────────────────────────────────────
 
-  /** The session and the reader's role, if they may see it; otherwise "not found". */
-  private async view(actor: AuthUser, sessionId: string): Promise<Viewing> {
+  /**
+   * The session and the reader's role, if they may see it; otherwise "not found". Also used by
+   * the classroom chat (Sprint 15), so chat has exactly the same access as the session.
+   */
+  async view(actor: AuthUser, sessionId: string): Promise<Viewing> {
     const row = await this.prisma.liveSession.findUnique({
       where: { id: sessionId },
       include: SESSION_INCLUDE,

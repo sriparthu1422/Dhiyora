@@ -14,6 +14,8 @@ import {
 } from '@dhiyora/ui';
 import type { AudioTrack, VideoTrack } from 'livekit-client';
 import {
+  MonitorUpIcon,
+  MonitorXIcon,
   MicIcon,
   MicOffIcon,
   SignalHighIcon,
@@ -40,6 +42,10 @@ export interface Person {
   video?: VideoTrack;
   /** Their microphone, for other people only: your own is never played back to you. */
   audio?: AudioTrack;
+  /** The screen they are sharing (Sprint 15: the teacher only). */
+  screen?: VideoTrack;
+  /** The sound of a shared tab, for other people only. */
+  screenAudio?: AudioTrack;
 }
 
 export type Devices = Record<keyof DevicePrefs, MediaDeviceInfo[]>;
@@ -243,5 +249,63 @@ export function DevicePicker({
         );
       })}
     </div>
+  );
+}
+
+/** A shared screen, large (S15-1). Letterboxed so nothing on it is cut off. */
+export function ScreenView({ person }: { person: Person & { screen: VideoTrack } }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const track = person.screen;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    track.attach(el);
+    return () => {
+      track.detach(el);
+    };
+  }, [track]);
+  const label = person.me
+    ? 'You are sharing your screen'
+    : `${person.name} is sharing their screen`;
+  return (
+    <figure className="space-y-1.5" data-testid="screen-share" data-identity={person.identity}>
+      <div className="overflow-hidden rounded-lg bg-black">
+        <video
+          ref={ref}
+          autoPlay
+          playsInline
+          muted
+          aria-label={label}
+          data-testid="screen-video"
+          className="aspect-video w-full object-contain"
+        />
+      </div>
+      <figcaption className="text-sm text-muted-foreground">{label}</figcaption>
+    </figure>
+  );
+}
+
+/** The teacher's Share screen button (S15-1, D5). */
+export function ShareScreenButton({
+  sharing,
+  busy,
+  disabled,
+  onToggle,
+}: {
+  sharing: boolean;
+  busy: boolean;
+  disabled: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <Button
+      variant={sharing ? 'default' : 'outline'}
+      aria-pressed={sharing}
+      disabled={disabled || busy}
+      onClick={onToggle}
+    >
+      {sharing ? <MonitorXIcon aria-hidden /> : <MonitorUpIcon aria-hidden />}
+      {sharing ? 'Stop sharing' : 'Share screen'}
+    </Button>
   );
 }

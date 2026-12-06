@@ -41,6 +41,11 @@ export abstract class LiveMedia {
   abstract removeParticipant(roomName: string, identity: string): Promise<void>;
   /** A signed pass for one room and one identity, valid for a few minutes. */
   abstract issuePass(request: RoomPassRequest): Promise<RoomPass>;
+  /**
+   * Sends a message from the server to everyone in the room (Sprint 15: classroom chat). Reliable
+   * and ordered; people who are not connected get nothing and read the history instead.
+   */
+  abstract sendToRoom(roomName: string, topic: string, payload: object): Promise<void>;
   /** Checks the webhook's signature and reads it; throws if it is not from our LiveKit server. */
   abstract readWebhook(body: string, authorization: string | undefined): Promise<MediaEvent>;
 }

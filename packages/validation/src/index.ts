@@ -131,6 +131,8 @@ export {
   updateSchoolSettingsSchema,
 } from './admin.js';
 export {
+  CHAT_MESSAGE_MAX_LENGTH,
+  chatMessageBodySchema,
   LIVE_DESCRIPTION_MAX_LENGTH,
   LIVE_MAX_DURATION_MINUTES,
   LIVE_MIN_DURATION_MINUTES,
@@ -138,5 +140,7 @@ export {
   type LiveFormValues,
   liveTitleSchema,
   scheduleLiveSessionSchema,
+  sendClassroomMessageSchema,
+  updateClassroomChatSchema,
   updateLiveSessionSchema,
 } from './live.js';

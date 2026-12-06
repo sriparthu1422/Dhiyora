@@ -189,6 +189,11 @@ export type {
   UserStatusResponse,
 } from './admin.js';
 export type {
+  ClassroomChatEvent,
+  ClassroomChatSettingsResponse,
+  ClassroomMessageResponse,
+  ClassroomMessagesResponse,
+  ClassroomMessageView,
   JoinLiveSessionResponse,
   LiveParticipantRole,
   LiveParticipantView,
@@ -202,5 +207,8 @@ export type {
   LiveSessionSummary,
   LiveViewerRole,
   ScheduleLiveSessionRequest,
+  SendClassroomMessageRequest,
+  UpdateClassroomChatRequest,
   UpdateLiveSessionRequest,
 } from './live.js';
+export { CLASSROOM_CHAT_TOPIC } from './live.js';
