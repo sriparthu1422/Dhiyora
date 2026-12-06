@@ -92,4 +92,6 @@ write). Anyone else gets `404`. A student removed from the class loses access at
     have no share button;
   - CHAT-01, CHAT-02 (reload), HTML shown as text, removing a message, student chat off and on, and
     reading the chat after the class.
-  - Chrome picks the whole simulated screen by itself (`--auto-select-desktop-capture-source`).
+  - The teacher's page gets a moving test pattern in place of a real screen, because the CI
+    machine (Linux, no display) has none to capture. The browser's own picker is not tested;
+    everything after it is.

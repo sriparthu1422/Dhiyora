@@ -3,17 +3,32 @@ import { expect, type Page, test } from '@playwright/test';
 import { apiPost, classWithInvitedStudent } from './helpers';
 
 /**
- * Sprint 15 — screen sharing and classroom chat, with the real LiveKit server. Chrome picks the
- * whole (simulated) screen by itself when a page asks to share one.
+ * Sprint 15 — screen sharing and classroom chat, with the real LiveKit server.
+ *
+ * A test machine may have no screen to capture (CI runs Linux without a display), so the page's
+ * "share a screen" request returns a moving test pattern drawn on a canvas. Everything after the
+ * browser's picker is real: the Share button, publishing to LiveKit and the student's view.
  */
-test.use({
-  launchOptions: {
-    args: [
-      '--use-fake-device-for-media-stream',
-      '--auto-select-desktop-capture-source=Entire screen',
-    ],
-  },
-});
+async function fakeScreen(page: Page) {
+  await page.addInitScript(() => {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 });
+      const ctx = canvas.getContext('2d')!;
+      let frame = 0;
+      const draw = () => {
+        frame += 1;
+        ctx.fillStyle = frame % 2 ? '#4f46e5' : '#7c3aed';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#fff';
+        ctx.font = '48px sans-serif';
+        ctx.fillText(`Shared screen ${frame}`, 80, 120);
+      };
+      draw();
+      setInterval(draw, 100);
+      return canvas.captureStream(15);
+    };
+  });
+}
 
 async function liveNow(page: Page, classId: string): Promise<string> {
   const scheduled = await apiPost(page, `/classes/${classId}/live-sessions`, {
@@ -49,6 +64,7 @@ test.describe('Sprint 15 — screen sharing and classroom chat', () => {
     const t = teacher.page;
     const s = student.page;
     const sessionId = await liveNow(t, classUrl.split('/').pop()!);
+    await fakeScreen(t);
     await t.goto(`/teacher/live-classes/${sessionId}`);
     await s.goto(`/student/live-classes/${sessionId}`);
     await expectConnected(t);

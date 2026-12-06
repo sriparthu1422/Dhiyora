@@ -54,8 +54,9 @@ use it.
 
 Playwright runs the full Chromium build with Chrome's simulated camera and microphone
 (`--use-fake-device-for-media-stream`); each test grants or refuses the camera and microphone itself.
-The screen sharing test also lets Chrome pick the whole simulated screen by itself
-(`--auto-select-desktop-capture-source`).
+The screen sharing test gives the teacher's page a moving test pattern in place of a real screen,
+because the CI machine (Linux, no display) has no screen to capture. Everything after the browser's
+picker is real: publishing to LiveKit and the student's view.
 
 ## Continuous integration
 
