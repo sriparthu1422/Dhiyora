@@ -1,4 +1,5 @@
-// Dhiyora database schema — Layer 1 (Dhiyora LMS), Phase 1.2.
+// Dhiyora database schema — Layer 1 (Dhiyora LMS, Phase 1.2) and Layer 2 (Dhiyora Classroom,
+// Phase 2.1).
 // Entities follow the approved implementation plan. See docs/database/README.md.
 //
 // Conventions
@@ -119,6 +120,51 @@ enum AccessRequestStatus {
   REJECTED
 }
 
+enum LiveSessionStatus {
+  SCHEDULED
+  LIVE
+  ENDED
+  CANCELLED
+}
+
+/// Why a live session ended.
+enum LiveSessionEndReason {
+  /// The teacher ended it.
+  HOST_ENDED
+  /// LiveKit closed the room after it was left empty (S13-D3).
+  ROOM_EMPTY
+}
+
+enum LiveParticipantRole {
+  HOST
+  STUDENT
+}
+
+enum LiveSessionEventType {
+  SCHEDULED
+  UPDATED
+  CANCELLED
+  STARTED
+  ENDED
+  PARTICIPANT_JOINED
+  PARTICIPANT_LEFT
+  PARTICIPANT_REMOVED
+}
+
+enum RecordingStatus {
+  RECORDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum RecordingVisibility {
+  /// Only the teacher (and school administrators) can see it.
+  PRIVATE
+  /// Published to the students of the class.
+  CLASS
+}
+
 enum NotificationType {
   ASSIGNMENT_PUBLISHED
   ASSIGNMENT_DUE_SOON
@@ -157,6 +203,13 @@ model User {
   invitationsSent  Invitation[]      @relation("InvitationInvitedBy")
   accessRequests   AccessRequest[]   @relation("AccessRequestUser")
   accessDecisions  AccessRequest[]   @relation("AccessRequestDecidedBy")
+
+  liveSessionParticipations LiveSessionParticipant[]
+  liveSessionEvents         LiveSessionEvent[]
+  classroomMessages         ClassroomMessage[]       @relation("ClassroomMessageSender")
+  classroomMessagesDeleted  ClassroomMessage[]       @relation("ClassroomMessageDeletedBy")
+  whiteboardSnapshots       WhiteboardSnapshot[]
+  recordingAccess           RecordingAccess[]
 }
 
 /// Google identity mapping. `providerSubject` is the Google subject ID (`sub`).
@@ -274,6 +327,15 @@ model School {
   auditLogs      AuditLog[]
   invitations    Invitation[]
   accessRequests AccessRequest[]
+
+  liveSessions            LiveSession[]
+  liveSessionParticipants LiveSessionParticipant[]
+  liveSessionEvents       LiveSessionEvent[]
+  classroomMessages       ClassroomMessage[]
+  whiteboardDocuments     WhiteboardDocument[]
+  whiteboardSnapshots     WhiteboardSnapshot[]
+  recordings              Recording[]
+  recordingAccess         RecordingAccess[]
 }
 
 /// Teacher details within one school.
@@ -292,7 +354,8 @@ model TeacherProfile {
   classes           Class[]
   assignments       Assignment[]
   quizzes           Quiz[]
-  gradedSubmissions Submission[] @relation("SubmissionGradedBy")
+  gradedSubmissions Submission[]  @relation("SubmissionGradedBy")
+  liveSessions      LiveSession[]
 
   @@unique([userId, schoolId])
   @@unique([id, schoolId])
@@ -343,14 +406,16 @@ model Class {
   school  School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
   teacher TeacherProfile @relation(fields: [teacherId, schoolId], references: [id, schoolId], onDelete: Restrict)
 
-  subjects    Subject[]
-  enrollments Enrollment[]
-  assignments Assignment[]
-  quizzes     Quiz[]
-  results     Result[]
-  files       File[]
-  attendance  Attendance[]
-  invitations Invitation[]
+  subjects     Subject[]
+  enrollments  Enrollment[]
+  assignments  Assignment[]
+  quizzes      Quiz[]
+  results      Result[]
+  files        File[]
+  attendance   Attendance[]
+  invitations  Invitation[]
+  liveSessions LiveSession[]
+  recordings   Recording[]
 
   @@unique([id, schoolId])
   @@index([schoolId])
@@ -741,4 +806,210 @@ model AccessRequest {
 
   @@unique([userId, schoolId, role], map: "AccessRequest_pending_key", where: raw("\"status\" = 'PENDING'"))
   @@index([schoolId, status])
+}
+
+// ─────────────────────────────────────────────────────────────
+// Layer 2 — Dhiyora Classroom (Phase 2.1, Sprint 13, ADR 0016)
+// Every live session belongs to an existing class. Sprint 13 uses LiveSession,
+// LiveSessionParticipant and LiveSessionEvent; the other tables are used from Sprint 15
+// (chat), 17–18 (whiteboard) and 19 (recording).
+// ─────────────────────────────────────────────────────────────
+
+/// A scheduled live class of one Dhiyora class, hosted by the class's teacher.
+model LiveSession {
+  id               String                @id @default(cuid())
+  schoolId         String
+  classId          String
+  hostId           String
+  title            String
+  description      String?
+  scheduledStartAt DateTime
+  scheduledEndAt   DateTime
+  status           LiveSessionStatus     @default(SCHEDULED)
+  startedAt        DateTime?
+  endedAt          DateTime?
+  endReason        LiveSessionEndReason?
+  cancelledAt      DateTime?
+  /// LiveKit room name, unique per session (`dhiyora-<id>`).
+  roomName         String                @unique
+  /// Recording is switched on per session from Sprint 19 (consent rules first).
+  recordingEnabled Boolean               @default(false)
+  createdAt        DateTime              @default(now())
+  updatedAt        DateTime              @updatedAt
+
+  school School         @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class  Class          @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  host   TeacherProfile @relation(fields: [hostId, schoolId], references: [id, schoolId], onDelete: Restrict)
+
+  participants LiveSessionParticipant[]
+  events       LiveSessionEvent[]
+  messages     ClassroomMessage[]
+  whiteboards  WhiteboardDocument[]
+  recordings   Recording[]
+
+  @@unique([id, schoolId])
+  /// One live session at a time per class.
+  @@unique([classId], map: "LiveSession_one_live_per_class_key", where: raw("\"status\" = 'LIVE'"))
+  @@index([schoolId])
+  @@index([classId, scheduledStartAt])
+  @@index([status, scheduledStartAt])
+}
+
+/// One person's presence in a live session, kept up to date from LiveKit's webhook.
+model LiveSessionParticipant {
+  id            String              @id @default(cuid())
+  schoolId      String
+  liveSessionId String
+  userId        String
+  role          LiveParticipantRole
+  firstJoinedAt DateTime?
+  lastLeftAt    DateTime?
+  /// Set while connected: the LiveKit participant ID and when that connection started.
+  activeSid     String?
+  activeSince   DateTime?
+  /// Completed connected time (open connections are added when they close).
+  totalSeconds  Int                 @default(0)
+  joinCount     Int                 @default(0)
+  /// When the server removed them (left the class or was suspended while it was live).
+  removedAt     DateTime?
+  createdAt     DateTime            @default(now())
+  updatedAt     DateTime            @updatedAt
+
+  school      School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  liveSession LiveSession @relation(fields: [liveSessionId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([liveSessionId, userId])
+  @@index([schoolId])
+  @@index([userId])
+}
+
+/// History of a live session: lifecycle changes and joins/leaves.
+model LiveSessionEvent {
+  id            String               @id @default(cuid())
+  schoolId      String
+  liveSessionId String
+  type          LiveSessionEventType
+  actorId       String?
+  data          Json                 @default("{}")
+  /// LiveKit webhook event ID, so a resent webhook is recorded once.
+  externalId    String?              @unique
+  createdAt     DateTime             @default(now())
+
+  school      School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  liveSession LiveSession @relation(fields: [liveSessionId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  actor       User?       @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([liveSessionId, createdAt])
+  @@index([schoolId])
+}
+
+/// Classroom chat message, persisted in PostgreSQL (Phase 2.6, Sprint 15).
+model ClassroomMessage {
+  id            String    @id @default(cuid())
+  schoolId      String
+  liveSessionId String
+  senderId      String
+  body          String
+  createdAt     DateTime  @default(now())
+  /// Moderation: hidden by the teacher.
+  deletedAt     DateTime?
+  deletedById   String?
+
+  school      School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  liveSession LiveSession @relation(fields: [liveSessionId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  sender      User        @relation("ClassroomMessageSender", fields: [senderId], references: [id], onDelete: Restrict)
+  deletedBy   User?       @relation("ClassroomMessageDeletedBy", fields: [deletedById], references: [id], onDelete: SetNull)
+
+  @@index([liveSessionId, createdAt])
+  @@index([schoolId])
+}
+
+/// Collaborative whiteboard of a live session (Phase 2.8, Sprint 17). `state` is the Yjs document.
+model WhiteboardDocument {
+  id            String   @id @default(cuid())
+  schoolId      String
+  liveSessionId String
+  title         String
+  state         Bytes?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  school      School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  liveSession LiveSession @relation(fields: [liveSessionId, schoolId], references: [id, schoolId], onDelete: Restrict)
+
+  snapshots WhiteboardSnapshot[]
+
+  @@unique([id, schoolId])
+  @@index([liveSessionId])
+  @@index([schoolId])
+}
+
+/// Saved copy of a whiteboard at one moment (recovery and export).
+model WhiteboardSnapshot {
+  id          String   @id @default(cuid())
+  schoolId    String
+  documentId  String
+  state       Bytes
+  createdById String?
+  createdAt   DateTime @default(now())
+
+  school    School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  document  WhiteboardDocument @relation(fields: [documentId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  createdBy User?              @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([documentId, createdAt])
+  @@index([schoolId])
+}
+
+/// Recording of a live session (Phase 2.10, Sprint 19), coordinated with LiveKit Egress.
+model Recording {
+  id              String              @id @default(cuid())
+  schoolId        String
+  classId         String
+  liveSessionId   String
+  /// LiveKit Egress ID.
+  egressId        String?             @unique
+  storageKey      String?             @unique
+  status          RecordingStatus     @default(RECORDING)
+  visibility      RecordingVisibility @default(PRIVATE)
+  startedAt       DateTime?
+  endedAt         DateTime?
+  durationSeconds Int?
+  sizeBytes       BigInt?
+  failureReason   String?
+  publishedAt     DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  school      School      @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  class       Class       @relation(fields: [classId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  liveSession LiveSession @relation(fields: [liveSessionId, schoolId], references: [id, schoolId], onDelete: Restrict)
+
+  access RecordingAccess[]
+
+  @@unique([id, schoolId])
+  @@index([classId, status])
+  @@index([liveSessionId])
+  @@index([schoolId])
+}
+
+/// Who opened a recording and where they stopped watching (resume playback, Phase 2.11).
+model RecordingAccess {
+  id                  String   @id @default(cuid())
+  schoolId            String
+  recordingId         String
+  userId              String
+  lastPositionSeconds Int      @default(0)
+  viewCount           Int      @default(0)
+  firstViewedAt       DateTime @default(now())
+  lastViewedAt        DateTime @default(now())
+
+  school    School    @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  recording Recording @relation(fields: [recordingId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([recordingId, userId])
+  @@index([schoolId])
+  @@index([userId])
 }

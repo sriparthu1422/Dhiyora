@@ -146,6 +146,57 @@ export class NotificationsService {
     });
   }
 
+  /**
+   * Live classes (S13-D5): the class's students hear when one is scheduled, moved or cancelled.
+   * Each change is its own notification; a change that was replaced by a later one is skipped.
+   */
+  async liveScheduleChanged(
+    liveSessionId: string,
+    change: 'scheduled' | 'moved' | 'cancelled',
+    changedAt: string,
+  ): Promise<number> {
+    const s = await this.prisma.liveSession.findFirst({
+      where: {
+        id: liveSessionId,
+        updatedAt: new Date(changedAt),
+        class: LIVE_CLASS,
+        status: change === 'cancelled' ? 'CANCELLED' : 'SCHEDULED',
+      },
+      include: { class: { select: { id: true, name: true } } },
+    });
+    if (!s) return 0; // changed again (or started) before the job ran
+    return this.toClass(s.classId, s.schoolId, 'CLASS_SCHEDULE_CHANGED', {
+      key: dedupeKeys.liveScheduleChanged(s.id, changedAt),
+      payload: {
+        classId: s.class.id,
+        className: s.class.name,
+        title: s.title,
+        liveSessionId: s.id,
+        change,
+        dueAt: s.scheduledStartAt.toISOString(),
+      },
+    });
+  }
+
+  /** S13-D5: the class's students hear that the teacher has started the live class. */
+  async liveStarting(liveSessionId: string): Promise<number> {
+    const s = await this.prisma.liveSession.findFirst({
+      where: { id: liveSessionId, status: 'LIVE', class: LIVE_CLASS },
+      include: { class: { select: { id: true, name: true } } },
+    });
+    if (!s) return 0; // already ended
+    return this.toClass(s.classId, s.schoolId, 'LIVE_CLASS_STARTING', {
+      key: dedupeKeys.liveStarting(s.id),
+      payload: {
+        classId: s.class.id,
+        className: s.class.name,
+        title: s.title,
+        liveSessionId: s.id,
+        dueAt: s.scheduledStartAt.toISOString(),
+      },
+    });
+  }
+
   /** The student whose work was returned with a grade (S8-1). */
   async assignmentReturned(submissionId: string, returnedAt: string): Promise<number> {
     const s = await this.prisma.submission.findFirst({

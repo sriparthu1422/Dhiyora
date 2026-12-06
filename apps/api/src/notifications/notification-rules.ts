@@ -7,7 +7,11 @@ export interface NotificationPayload {
   title: string;
   assignmentId?: string;
   quizId?: string;
-  /** Due date (assignments) or closing time (quizzes), ISO-8601. */
+  /** Live classes (Sprint 13). */
+  liveSessionId?: string;
+  /** What happened to a live class's schedule (CLASS_SCHEDULE_CHANGED). */
+  change?: 'scheduled' | 'moved' | 'cancelled';
+  /** Due date (assignments), closing time (quizzes) or start time (live classes), ISO-8601. */
   dueAt?: string | null;
 }
 
@@ -23,6 +27,9 @@ export const dedupeKeys = {
   quizPublished: (quizId: string) => `quiz.published:${quizId}`,
   assignmentDueSoon: (assignmentId: string, dueAt: Date) =>
     `assignment.due-soon:${assignmentId}:${dueAt.toISOString()}`,
+  liveScheduleChanged: (liveSessionId: string, changedAt: string) =>
+    `live.schedule:${liveSessionId}:${changedAt}`,
+  liveStarting: (liveSessionId: string) => `live.starting:${liveSessionId}`,
   assignmentReturned: (submissionId: string, returnedAt: string) =>
     `assignment.returned:${submissionId}:${returnedAt}`,
 };
@@ -40,6 +47,7 @@ const TITLES: Record<NotificationType, string> = {
 const MESSAGES: Partial<Record<NotificationType, string>> = {
   ASSIGNMENT_DUE_SOON: 'You haven’t handed it in yet.',
   ASSIGNMENT_GRADED: 'Your teacher has marked it. See your marks and feedback.',
+  LIVE_CLASS_STARTING: 'Your teacher has started it. Join now.',
 };
 
 interface NotificationRow {
@@ -54,7 +62,7 @@ interface NotificationRow {
 export function toNotificationView(row: NotificationRow): NotificationView {
   const payload = asPayload(row.payload);
   const heading = TITLES[row.type];
-  const extra = MESSAGES[row.type];
+  const extra = messageOf(row.type, payload);
   return {
     id: row.id,
     type: row.type,
@@ -67,7 +75,25 @@ export function toNotificationView(row: NotificationRow): NotificationView {
   };
 }
 
+const SCHEDULE_CHANGES: Record<NonNullable<NotificationPayload['change']>, string> = {
+  scheduled: 'New live class.',
+  moved: 'The live class has moved.',
+  cancelled: 'The live class was cancelled.',
+};
+
+function messageOf(
+  type: NotificationType,
+  payload: NotificationPayload | null,
+): string | undefined {
+  if (type === 'CLASS_SCHEDULE_CHANGED' && payload?.change) return SCHEDULE_CHANGES[payload.change];
+  return MESSAGES[type];
+}
+
 function linkOf(type: NotificationType, payload: NotificationPayload): string | null {
+  if (payload.liveSessionId && type === 'LIVE_CLASS_STARTING') {
+    return `/student/live-classes/${encodeURIComponent(payload.liveSessionId)}`;
+  }
+  if (payload.liveSessionId && type === 'CLASS_SCHEDULE_CHANGED') return '/student/live-classes';
   const klass = `/student/classes/${encodeURIComponent(payload.classId)}`;
   if (type === 'QUIZ_PUBLISHED' && payload.quizId) {
     return `${klass}/quizzes/${encodeURIComponent(payload.quizId)}`;
@@ -88,6 +114,11 @@ function asPayload(value: unknown): NotificationPayload | null {
     title: p.title,
     assignmentId: typeof p.assignmentId === 'string' ? p.assignmentId : undefined,
     quizId: typeof p.quizId === 'string' ? p.quizId : undefined,
+    liveSessionId: typeof p.liveSessionId === 'string' ? p.liveSessionId : undefined,
+    change:
+      p.change === 'scheduled' || p.change === 'moved' || p.change === 'cancelled'
+        ? p.change
+        : undefined,
     dueAt: typeof p.dueAt === 'string' ? p.dueAt : null,
   };
 }

@@ -36,10 +36,22 @@ First Playwright run: `pnpm --filter @dhiyora/web exec playwright install chromi
 Tests named with an acceptance ID (e.g. `CLS-05`) belong to the catalogue in
 `.claude/rules/testing.md`. The mapping is in the release report.
 
+## Live classes (Sprint 13)
+
+`pnpm db:up` also starts a local LiveKit server (Docker, ports 7880–7882), and the end-to-end tests
+use it.
+
+| Suite               | Location                                       | What it proves                                                                                                  |
+| ------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Live classes (API)  | `apps/api/test/live/live.e2e-spec.ts`          | LIVE-01–04, END-01/02, INT-01–05, INT-10–12; signed webhook; rate limit. LiveKit is replaced by a fake          |
+| LiveKit smoke (API) | `apps/api/test/live/livekit-smoke.e2e-spec.ts` | The real LiveKit server accepts our room, pass and removal calls. Skipped locally without settings; fails in CI |
+| Live classes (UI)   | `apps/web/e2e/live-classes.spec.ts`            | Schedule, start, join and end through the UI, with the real LiveKit server                                      |
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes to `main`, `develop` and `feature/**`, and on pull requests:
 format check → lint → typecheck → unit tests → build → API integration tests → Playwright.
+The LiveKit container is started before the tests.
 
 ## Test reports
 

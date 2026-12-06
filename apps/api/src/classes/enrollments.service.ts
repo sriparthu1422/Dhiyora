@@ -3,6 +3,7 @@ import { ConflictException, GoneException, Injectable, NotFoundException } from 
 import { hasSchoolRole } from '../access/permissions.js';
 import { MembershipService } from '../access/membership.service.js';
 import { AuditService } from '../audit/audit.service.js';
+import { DomainEvents } from '../events/domain-events.js';
 import type { RequestContext } from '../auth/auth.types.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -37,6 +38,7 @@ export class EnrollmentsService {
     private readonly access: ClassAccessService,
     private readonly membership: MembershipService,
     private readonly audit: AuditService,
+    private readonly events: DomainEvents,
   ) {}
 
   /**
@@ -188,6 +190,7 @@ export class EnrollmentsService {
     context: RequestContext,
   ): Promise<void> {
     const klass = await this.access.requireTeacher(actor, classId, 'enrollment.manage');
+    let removedUserId = null as string | null;
     const expired = await this.prisma.$transaction(async (tx) => {
       // Scoped to the class in the URL: an enrollment of another class is "not found".
       const enrollment = await tx.enrollment.findFirst({
@@ -222,6 +225,7 @@ export class EnrollmentsService {
           ...(decision === 'remove' ? { removedAt: now } : {}),
         },
       });
+      if (decision === 'remove') removedUserId = enrollment.student.userId;
       await this.audit.record(
         {
           actorId: actor.id,
@@ -246,6 +250,15 @@ export class EnrollmentsService {
       }
       return false;
     });
+    if (removedUserId) {
+      // INT-10: a student removed during a live class is disconnected from it.
+      this.events.publish('AccessRevoked', {
+        userId: removedUserId,
+        schoolId: klass.schoolId,
+        classId: klass.id,
+        reason: 'enrollment-removed',
+      });
+    }
     if (expired) {
       throw new GoneException(
         'This request expired before it was answered. The student can ask again.',

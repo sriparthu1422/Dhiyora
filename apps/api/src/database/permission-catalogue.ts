@@ -1,7 +1,7 @@
 import type { RoleName } from '../generated/prisma/enums.js';
 
 /**
- * Layer 1 permission catalogue. Source of truth for the Role, Permission and RolePermission rows
+ * Permission catalogue (Layer 1, plus the Layer 2 live class permissions from Sprint 13). Source of truth for the Role, Permission and RolePermission rows
  * (synchronised by the seed). Enforcement is added in Sprint 4 (roles, permissions and onboarding).
  */
 export const PERMISSIONS = {
@@ -36,6 +36,10 @@ export const PERMISSIONS = {
   'quiz.attempt': 'Take quizzes',
   'result.view.own': 'View own results',
   'attendance.view.own': 'View own attendance',
+
+  // Live classes (Layer 2, Sprint 13)
+  'live.manage': 'Schedule, start and end live classes of own classes',
+  'live.join': 'Join live classes of enrolled classes',
 
   // Shared
   'class.view': 'View classes the user belongs to',
@@ -77,6 +81,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, readonly PermissionKey[]> = {
     'attendance.mark',
     'attendance.export',
     'result.view.class',
+    'live.manage',
     'notification.read',
   ],
   STUDENT: [
@@ -87,6 +92,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, readonly PermissionKey[]> = {
     'quiz.attempt',
     'result.view.own',
     'attendance.view.own',
+    'live.join',
     'notification.read',
   ],
 };

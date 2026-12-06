@@ -423,4 +423,165 @@ describe('Database schema (integration, real PostgreSQL)', () => {
       expect(stored.action).toBe('user.suspend');
     });
   });
+
+  // ── Layer 2: Dhiyora Classroom (Sprint 13, S13-1) ───────────────────
+
+  describe('live classes (Layer 2 data model)', () => {
+    const inHours = (hours: number) => new Date(Date.now() + hours * 3_600_000);
+
+    async function liveSession(
+      prisma: PrismaClient,
+      owner: Awaited<ReturnType<typeof createSchoolWithClass>>,
+      data: Partial<Prisma.LiveSessionUncheckedCreateInput> = {},
+    ) {
+      return prisma.liveSession.create({
+        data: {
+          schoolId: owner.school.id,
+          classId: owner.klass.id,
+          hostId: owner.teacher.id,
+          title: 'Revision',
+          scheduledStartAt: inHours(1),
+          scheduledEndAt: inHours(2),
+          roomName: `dhiyora-${Math.random().toString(36).slice(2)}`,
+          ...data,
+        },
+      });
+    }
+
+    it('links a live session to its class, school and teacher (INT-01 data model)', async () => {
+      const owner = await createSchoolWithClass(prisma, 'A');
+      const session = await liveSession(prisma, owner);
+      expect(session).toMatchObject({ status: 'SCHEDULED', recordingEnabled: false });
+      const stored = await prisma.liveSession.findUniqueOrThrow({
+        where: { id: session.id },
+        include: { class: true, host: true },
+      });
+      expect(stored.class.id).toBe(owner.klass.id);
+      expect(stored.host.id).toBe(owner.teacher.id);
+    });
+
+    it('rejects a live session of another school’s class or teacher (tenant isolation)', async () => {
+      const a = await createSchoolWithClass(prisma, 'A');
+      const b = await createSchoolWithClass(prisma, 'B');
+      await expect(liveSession(prisma, a, { schoolId: b.school.id })).rejects.toMatchObject(
+        FOREIGN_KEY_VIOLATION,
+      );
+      await expect(liveSession(prisma, a, { hostId: b.teacher.id })).rejects.toMatchObject(
+        FOREIGN_KEY_VIOLATION,
+      );
+    });
+
+    it('allows one live session at a time per class (partial unique index)', async () => {
+      const owner = await createSchoolWithClass(prisma, 'A');
+      await liveSession(prisma, owner, { status: 'LIVE' });
+      await liveSession(prisma, owner, { status: 'ENDED' });
+      await liveSession(prisma, owner, { status: 'SCHEDULED' });
+      await expect(liveSession(prisma, owner, { status: 'LIVE' })).rejects.toMatchObject(
+        UNIQUE_VIOLATION,
+      );
+    });
+
+    it('rejects duplicate room names', async () => {
+      const owner = await createSchoolWithClass(prisma, 'A');
+      await liveSession(prisma, owner, { roomName: 'dhiyora-same' });
+      await expect(liveSession(prisma, owner, { roomName: 'dhiyora-same' })).rejects.toMatchObject(
+        UNIQUE_VIOLATION,
+      );
+    });
+
+    it('keeps one participant row per person and session, and one record per webhook event', async () => {
+      const owner = await createSchoolWithClass(prisma, 'A');
+      const session = await liveSession(prisma, owner);
+      const data = {
+        schoolId: owner.school.id,
+        liveSessionId: session.id,
+        userId: owner.student.userId,
+        role: 'STUDENT' as const,
+      };
+      await prisma.liveSessionParticipant.create({ data });
+      await expect(prisma.liveSessionParticipant.create({ data })).rejects.toMatchObject(
+        UNIQUE_VIOLATION,
+      );
+      const event = {
+        schoolId: owner.school.id,
+        liveSessionId: session.id,
+        type: 'PARTICIPANT_JOINED' as const,
+        externalId: 'EV_1',
+      };
+      await prisma.liveSessionEvent.create({ data: event });
+      await expect(prisma.liveSessionEvent.create({ data: event })).rejects.toMatchObject(
+        UNIQUE_VIOLATION,
+      );
+    });
+
+    it('stores chat, whiteboards and recordings against the session, within its school', async () => {
+      const owner = await createSchoolWithClass(prisma, 'A');
+      const other = await createSchool(prisma, 'B');
+      const session = await liveSession(prisma, owner);
+      const schoolId = owner.school.id;
+
+      await prisma.classroomMessage.create({
+        data: { schoolId, liveSessionId: session.id, senderId: owner.student.userId, body: 'Hi' },
+      });
+      const board = await prisma.whiteboardDocument.create({
+        data: { schoolId, liveSessionId: session.id, title: 'Board 1' },
+      });
+      await prisma.whiteboardSnapshot.create({
+        data: { schoolId, documentId: board.id, state: Buffer.from([1, 2, 3]) },
+      });
+      const recording = await prisma.recording.create({
+        data: { schoolId, classId: owner.klass.id, liveSessionId: session.id },
+      });
+      expect(recording).toMatchObject({ status: 'RECORDING', visibility: 'PRIVATE' });
+      await prisma.recordingAccess.create({
+        data: { schoolId, recordingId: recording.id, userId: owner.student.userId },
+      });
+
+      // Each of them refuses a school that does not own the session.
+      await expect(
+        prisma.classroomMessage.create({
+          data: {
+            schoolId: other.id,
+            liveSessionId: session.id,
+            senderId: owner.student.userId,
+            body: 'Hi',
+          },
+        }),
+      ).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+      await expect(
+        prisma.whiteboardDocument.create({
+          data: { schoolId: other.id, liveSessionId: session.id, title: 'Board 2' },
+        }),
+      ).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+      await expect(
+        prisma.whiteboardSnapshot.create({
+          data: { schoolId: other.id, documentId: board.id, state: Buffer.from([1]) },
+        }),
+      ).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+      await expect(
+        prisma.recording.create({
+          data: { schoolId: other.id, classId: owner.klass.id, liveSessionId: session.id },
+        }),
+      ).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+      await expect(
+        prisma.recordingAccess.create({
+          data: { schoolId: other.id, recordingId: recording.id, userId: owner.teacher.userId },
+        }),
+      ).rejects.toMatchObject(FOREIGN_KEY_VIOLATION);
+    });
+
+    it('prevents deleting a class or session that has live class history', async () => {
+      const owner = await createSchoolWithClass(prisma, 'A');
+      const session = await liveSession(prisma, owner);
+      await prisma.liveSessionEvent.create({
+        data: { schoolId: owner.school.id, liveSessionId: session.id, type: 'SCHEDULED' },
+      });
+      await expect(prisma.class.delete({ where: { id: owner.klass.id } })).rejects.toMatchObject(
+        FOREIGN_KEY_VIOLATION,
+      );
+      await expect(prisma.liveSession.delete({ where: { id: session.id } })).rejects.toMatchObject(
+        FOREIGN_KEY_VIOLATION,
+      );
+    });
+  });
 });

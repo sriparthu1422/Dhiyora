@@ -15,5 +15,7 @@ export function setupApp(app: NestExpressApplication): void {
   app.set('trust proxy', config.get('TRUST_PROXY', { infer: true }));
   app.use(helmet());
   app.use(cookieParser());
+  // LiveKit's webhook (Sprint 13) is signed over its exact body, so it is read as text.
+  app.useBodyParser('text', { type: 'application/webhook+json', limit: '1mb' });
   app.enableShutdownHooks();
 }

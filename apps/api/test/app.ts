@@ -8,7 +8,9 @@ import {
 } from '../src/auth/google-identity.verifier.js';
 import { DomainEvents } from '../src/events/domain-events.js';
 import { JobsService } from '../src/jobs/jobs.service.js';
+import { LiveMedia } from '../src/live/live-media.js';
 import { setupApp } from '../src/setup-app.js';
+import { FakeLiveMedia } from './live-media.js';
 
 /** Test apps that are running, so a database reset can wait for their background work. */
 const runningApps = new Set<NestExpressApplication>();
@@ -48,13 +50,19 @@ export class FakeGoogleVerifier extends GoogleIdentityVerifier {
   }
 }
 
-/** Boots the full API (real database, real guards) with the fake Google verifier. */
+/**
+ * Boots the full API (real database, real guards) with the fake Google verifier and the stand-in
+ * LiveKit server (no test ever calls a real LiveKit server).
+ */
 export async function createTestApp(
   google = new FakeGoogleVerifier(),
-): Promise<{ app: NestExpressApplication; google: FakeGoogleVerifier }> {
+  media = new FakeLiveMedia(),
+): Promise<{ app: NestExpressApplication; google: FakeGoogleVerifier; media: FakeLiveMedia }> {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(GoogleIdentityVerifier)
     .useValue(google)
+    .overrideProvider(LiveMedia)
+    .useValue(media)
     .compile();
   const app = moduleRef.createNestApplication<NestExpressApplication>();
   setupApp(app);
@@ -65,5 +73,5 @@ export async function createTestApp(
     runningApps.delete(app);
     await close();
   };
-  return { app, google };
+  return { app, google, media };
 }

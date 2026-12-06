@@ -7,14 +7,14 @@ Contracts are defined in `packages/types` and validated with schemas in `package
 
 - **Authentication:** every endpoint requires a valid session cookie unless marked _Public_ below.
   Missing or invalid sessions return `401`.
-- **CSRF:** every `POST`/`PUT`/`PATCH`/`DELETE` must send the `X-CSRF-Token` header matching the
+- **CSRF:** every `POST`/`PUT`/`PATCH`/`DELETE` (except the signed LiveKit webhook) must send the `X-CSRF-Token` header matching the
   `dhiyora_csrf` cookie (get one from `GET /api/auth/csrf`). Requests from another `Origin` are rejected.
   Failures return `403`.
 - **Rate limits:** `429` when exceeded.
   - **Per client address:** every request (`RATE_LIMIT_PER_MINUTE`, default 300/min) and sign-in
     (10/min). The address is the one that connected, unless `TRUST_PROXY` names a proxy (ADR 0014).
   - **Per signed-in account:** the stricter limits listed with each route (joining by code, uploads,
-    exports, attendance, account actions, quiz answers, notifications), so people sharing one
+    exports, attendance, account actions, quiz answers, notifications, live class joins), so people sharing one
     address do not share them (ADR 0015).
 - **Errors:** `{ "statusCode": number, "message": string, "error"?: string }`.
 - Design: [ADR 0005](../decisions/0005-authentication-sessions-csrf.md).
@@ -307,3 +307,27 @@ Administrators only (ADR 0013). Routes under `/schools/:schoolId` need the permi
 CSV downloads are `text/csv` with `Cache-Control: private, no-store`; cells that a spreadsheet would
 run as a formula get a leading apostrophe. `GET /api/me/access` memberships now include
 `defaultJoinRequiresApproval`.
+
+## Live classes (Sprint 13)
+
+Live classes of an existing class (ADR 0016). Anyone who is not the class's teacher, a school
+administrator or an actively enrolled student gets `404`. Without LiveKit settings, scheduling,
+changing, starting and joining return `503` ("Live classes are not set up on this server yet."), and
+lists return `enabled: false`; cancelling and ending still work.
+
+| Endpoint                                    | Who                                    | Notes                                                                                                               |
+| ------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `POST /api/classes/:classId/live-sessions`  | class teacher                          | `{ title, description?, scheduledStartAt, durationMinutes }` (5–240); not in the past; `201` `{ session }`; audited |
+| `GET /api/live-sessions?classId`            | teacher, admin, student                | `{ enabled, live, upcoming, past }` for the classes you may see                                                     |
+| `GET /api/live-sessions/:sessionId`         | teacher, admin, student                | `{ session }`: phase, `actions`; teachers and admins also get `participants`                                        |
+| `PATCH /api/live-sessions/:sessionId`       | class teacher                          | Any of the schedule fields; only while scheduled (`409`); audited                                                   |
+| `POST /api/live-sessions/:sessionId/cancel` | class teacher                          | Only while scheduled (`409`); audited                                                                               |
+| `POST /api/live-sessions/:sessionId/start`  | class teacher                          | From 15 minutes before the start until the scheduled end; opens the LiveKit room; one live per class (`409`)        |
+| `POST /api/live-sessions/:sessionId/end`    | class teacher                          | Closes the room, disconnecting everyone; audited                                                                    |
+| `POST /api/live-sessions/:sessionId/join`   | class teacher, active enrolled student | Only while live (`409`); `{ url, token, expiresAt, role, identity }`; 30/minute per account                         |
+| `POST /api/live/webhook`                    | _Public_ — LiveKit only                | Signed by LiveKit (`401` otherwise), no CSRF; `204`; each event recorded once                                       |
+
+Phases: `upcoming`, `ready` (can be started), `live`, `ended`, `cancelled`, `missed` (never started).
+The room pass (`token`) is valid for 10 minutes for connecting, works for that one room only, and
+never grants room administration or recording. Joins reported by the webhook are checked again, and
+people who lost access are removed from the room.

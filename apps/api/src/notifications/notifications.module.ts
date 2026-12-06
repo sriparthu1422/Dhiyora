@@ -27,6 +27,15 @@ export class NotificationTriggers implements OnModuleInit {
     this.jobs.handle('notify.assignment-returned', async ({ submissionId, returnedAt }) => {
       await this.notifications.assignmentReturned(submissionId, returnedAt);
     });
+    this.jobs.handle(
+      'notify.live-schedule-changed',
+      async ({ liveSessionId, change, changedAt }) => {
+        await this.notifications.liveScheduleChanged(liveSessionId, change, changedAt);
+      },
+    );
+    this.jobs.handle('notify.live-starting', async ({ liveSessionId }) => {
+      await this.notifications.liveStarting(liveSessionId);
+    });
     this.jobs.handle('sweep', async () => {
       await this.notifications.sweep();
     });
@@ -36,6 +45,12 @@ export class NotificationTriggers implements OnModuleInit {
     });
     this.events.on('QuizPublished', async ({ quizId }) => {
       await this.jobs.enqueue('notify.quiz-published', { quizId });
+    });
+    this.events.on('LiveSessionScheduleChanged', async ({ liveSessionId, change, changedAt }) => {
+      await this.jobs.enqueue('notify.live-schedule-changed', { liveSessionId, change, changedAt });
+    });
+    this.events.on('LiveSessionStarted', async ({ liveSessionId }) => {
+      await this.jobs.enqueue('notify.live-starting', { liveSessionId });
     });
     this.events.on('AssignmentReturned', async ({ submissionId, returnedAt }) => {
       await this.jobs.enqueue('notify.assignment-returned', { submissionId, returnedAt });

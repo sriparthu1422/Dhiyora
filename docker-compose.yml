@@ -1,4 +1,4 @@
-# Local development infrastructure for Dhiyora.
+# Local development infrastructure for Dhiyora (PostgreSQL, Redis, LiveKit).
 # Start: pnpm db:up   Stop: pnpm db:down
 name: dhiyora
 
@@ -33,6 +33,39 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # Layer 2 (Sprint 13, ADR 0016): LiveKit media server for live classes, development and CI only.
+  # Rooms are opened only by the API (auto_create off); a room closes 10 minutes after it is left
+  # empty (S13-D3). The webhook reports joins, leaves and closed rooms to the API on the host.
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    command: ['--node-ip', '127.0.0.1']
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: false
+        keys:
+          ${LIVEKIT_API_KEY:-dhiyora-dev}: ${LIVEKIT_API_SECRET:-dhiyora_local_livekit_secret_not_for_production}
+        room:
+          auto_create: false
+          empty_timeout: 600
+          departure_timeout: 600
+        webhook:
+          api_key: ${LIVEKIT_API_KEY:-dhiyora-dev}
+          urls:
+            - ${LIVEKIT_WEBHOOK_URL:-http://host.docker.internal:4000/api/live/webhook}
+        logging:
+          level: info
+    ports:
+      - '7880:7880'
+      - '7881:7881'
+      - '7882:7882/udp'
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
 
 volumes:
   postgres-data:

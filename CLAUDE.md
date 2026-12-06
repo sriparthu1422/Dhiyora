@@ -5,7 +5,7 @@ This file only lists the commands for working in this repository.
 
 ## Commands (run from the repository root)
 
-- `pnpm db:up` — start PostgreSQL 18 and Redis 8 (Docker). Required before integration and E2E tests.
+- `pnpm db:up` — start PostgreSQL 18, Redis 8 and LiveKit (Docker). Required before integration and E2E tests.
 - `pnpm dev` — web (http://localhost:3000) and API (http://localhost:4000/api).
 - `pnpm build` · `pnpm lint` · `pnpm typecheck` · `pnpm format:check`
 - `pnpm test` — unit tests (Vitest).

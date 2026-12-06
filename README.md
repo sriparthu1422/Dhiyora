@@ -5,8 +5,8 @@ students and institutions.
 
 | Layer   | Name                 | Status                                   |
 | ------- | -------------------- | ---------------------------------------- |
-| Layer 1 | Dhiyora LMS          | In development                           |
-| Layer 2 | Dhiyora Classroom    | Planned (after the Layer 1 release gate) |
+| Layer 1 | Dhiyora LMS          | Released (`dhiyora-lms-v1`)              |
+| Layer 2 | Dhiyora Classroom    | In development (Sprint 13: live classes) |
 | Layer 3 | Dhiyora Intelligence | Deferred                                 |
 
 The approved plan is [`Dhiyora_implementation_plan.pdf`](Dhiyora_implementation_plan.pdf). Project rules
@@ -37,7 +37,7 @@ docker/              Local infrastructure configuration
 ```bash
 cp .env.example .env          # local configuration — never commit .env
 pnpm install                  # installs dependencies and generates the Prisma client
-pnpm db:up                    # starts PostgreSQL and Redis in Docker
+pnpm db:up                    # starts PostgreSQL, Redis and LiveKit in Docker
 pnpm dev                      # web on http://localhost:3000, API on http://localhost:4000/api
 ```
 

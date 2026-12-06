@@ -17,3 +17,4 @@
 | [0013](0013-admin-dashboard-and-reports.md)      | Admin dashboard and reports                       | Accepted (owner-approved) |
 | [0014](0014-trusted-client-address.md)           | Trusted client address (X-Forwarded-For)          | Accepted (owner-approved) |
 | [0015](0015-layer1-release-hardening.md)         | Layer 1 release hardening                         | Accepted (owner-approved) |
+| [0016](0016-live-classes-livekit.md)             | Live classes with LiveKit                         | Accepted (owner-approved) |
