@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ClassesModule } from '../classes/classes.module.js';
 import { LiveChatController } from './live-chat.controller.js';
 import { LiveChatService } from './live-chat.service.js';
+import { LiveControlsController } from './live-controls.controller.js';
+import { LiveControlsService } from './live-controls.service.js';
 import {
   ClassLiveSessionsController,
   LiveSessionsController,
@@ -12,13 +14,17 @@ import { LivePresenceService } from './live-presence.service.js';
 import { LiveSessionsService } from './live-sessions.service.js';
 import { LiveKitMedia } from './livekit-media.js';
 
-/** Live classes (Layer 2: Sprint 13, ADR 0016) and classroom chat (Sprint 15, ADR 0018). */
+/**
+ * Live classes (Layer 2: Sprint 13, ADR 0016), classroom chat (Sprint 15, ADR 0018) and classroom
+ * controls (Sprint 16, ADR 0019).
+ */
 @Module({
   imports: [ClassesModule],
   controllers: [
     ClassLiveSessionsController,
     LiveSessionsController,
     LiveChatController,
+    LiveControlsController,
     LiveWebhookController,
   ],
   providers: [
@@ -26,6 +32,7 @@ import { LiveKitMedia } from './livekit-media.js';
     LiveSessionsService,
     LivePresenceService,
     LiveChatService,
+    LiveControlsService,
   ],
   exports: [LiveSessionsService],
 })

@@ -1,4 +1,5 @@
-import type { LiveParticipantRole } from '@dhiyora/types';
+import type { LiveMuteSource, LiveParticipantRole } from '@dhiyora/types';
+import type { MediaAccess } from './live-grants.js';
 
 /** What LiveKit reported through its webhook, reduced to what Dhiyora uses. */
 export interface MediaEvent {
@@ -16,6 +17,8 @@ export interface RoomPassRequest {
   identity: string;
   name: string;
   role: LiveParticipantRole;
+  /** Students: what the teacher lets them publish (Sprint 16). Defaults to camera and microphone. */
+  access?: MediaAccess;
 }
 
 export interface RoomPass {
@@ -42,10 +45,28 @@ export abstract class LiveMedia {
   /** A signed pass for one room and one identity, valid for a few minutes. */
   abstract issuePass(request: RoomPassRequest): Promise<RoomPass>;
   /**
-   * Sends a message from the server to everyone in the room (Sprint 15: classroom chat). Reliable
-   * and ordered; people who are not connected get nothing and read the history instead.
+   * Sends a message from the server to everyone in the room (Sprint 15: classroom chat), or only
+   * to the identities in `to` (Sprint 16: classroom controls). Reliable and ordered; people who
+   * are not connected get nothing and read the saved state instead.
    */
-  abstract sendToRoom(roomName: string, topic: string, payload: object): Promise<void>;
+  abstract sendToRoom(
+    roomName: string,
+    topic: string,
+    payload: object,
+    to?: string[],
+  ): Promise<void>;
+  /**
+   * Turns off one person's microphone or camera on the server (Sprint 16, D1). They may turn it
+   * on again unless they are no longer allowed to. False if it was not on (or they are not here).
+   */
+  abstract mute(roomName: string, identity: string, source: LiveMuteSource): Promise<boolean>;
+  /** Turns off every microphone in the room except `exceptIdentity`'s; returns how many. */
+  abstract muteEveryone(roomName: string, exceptIdentity: string): Promise<number>;
+  /**
+   * Changes what a connected student may publish (Sprint 16). LiveKit applies it at once; someone
+   * who is not connected is fine (their next room pass carries it).
+   */
+  abstract setAccess(roomName: string, identity: string, access: MediaAccess): Promise<void>;
   /** Checks the webhook's signature and reads it; throws if it is not from our LiveKit server. */
   abstract readWebhook(body: string, authorization: string | undefined): Promise<MediaEvent>;
 }

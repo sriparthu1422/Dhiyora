@@ -5,11 +5,13 @@ import {
   DataPacket_Kind,
   RoomServiceClient,
   ServerError,
+  TrackSource,
   type WebhookEvent,
   WebhookReceiver,
 } from 'livekit-server-sdk';
+import type { LiveMuteSource } from '@dhiyora/types';
 import type { Env } from '../config/env.js';
-import { roomGrant } from './live-grants.js';
+import { type MediaAccess, publishRights, roomGrant } from './live-grants.js';
 import {
   LiveMedia,
   type MediaEvent,
@@ -59,10 +61,69 @@ export class LiveKitMedia extends LiveMedia {
     await ignoreNotFound(this.client().removeParticipant(roomName, identity));
   }
 
-  async sendToRoom(roomName: string, topic: string, payload: object): Promise<void> {
+  async sendToRoom(roomName: string, topic: string, payload: object, to?: string[]): Promise<void> {
+    if (to && to.length === 0) return;
     const data = new TextEncoder().encode(JSON.stringify(payload));
     await ignoreNotFound(
-      this.client().sendData(roomName, data, DataPacket_Kind.RELIABLE, { topic }),
+      this.client().sendData(roomName, data, DataPacket_Kind.RELIABLE, {
+        topic,
+        ...(to && { destinationIdentities: to }),
+      }),
+    );
+  }
+
+  async mute(roomName: string, identity: string, source: LiveMuteSource): Promise<boolean> {
+    const client = this.client();
+    let person;
+    try {
+      person = await client.getParticipant(roomName, identity);
+    } catch (error) {
+      if (isNotFound(error)) return false;
+      throw error;
+    }
+    const wanted = source === 'microphone' ? TrackSource.MICROPHONE : TrackSource.CAMERA;
+    let muted = false;
+    for (const track of person.tracks) {
+      if (track.source !== wanted || track.muted) continue;
+      await ignoreNotFound(client.mutePublishedTrack(roomName, identity, track.sid, true));
+      muted = true;
+    }
+    return muted;
+  }
+
+  async muteEveryone(roomName: string, exceptIdentity: string): Promise<number> {
+    const client = this.client();
+    let people;
+    try {
+      people = await client.listParticipants(roomName);
+    } catch (error) {
+      if (isNotFound(error)) return 0;
+      throw error;
+    }
+    let count = 0;
+    for (const person of people) {
+      if (person.identity === exceptIdentity) continue;
+      const on = person.tracks.filter((t) => t.source === TrackSource.MICROPHONE && !t.muted);
+      for (const track of on) {
+        await ignoreNotFound(client.mutePublishedTrack(roomName, person.identity, track.sid, true));
+      }
+      if (on.length > 0) count += 1;
+    }
+    return count;
+  }
+
+  async setAccess(roomName: string, identity: string, access: MediaAccess): Promise<void> {
+    // LiveKit replaces the whole permission set, so every field is given.
+    await ignoreNotFound(
+      this.client().updateParticipant(roomName, identity, {
+        permission: {
+          canSubscribe: true,
+          canPublishData: false,
+          canUpdateMetadata: false,
+          hidden: false,
+          ...publishRights('STUDENT', access),
+        },
+      }),
     );
   }
 
@@ -74,7 +135,7 @@ export class LiveKitMedia extends LiveMedia {
       ttl: ROOM_PASS_TTL_SECONDS,
       metadata: JSON.stringify({ role: request.role }),
     });
-    token.addGrant(roomGrant(request.roomName, request.role));
+    token.addGrant(roomGrant(request.roomName, request.role, request.access));
     const jwt = await token.toJwt();
     return { token: jwt, expiresAt: new Date(Date.now() + ROOM_PASS_TTL_SECONDS * 1000) };
   }
@@ -111,11 +172,15 @@ export function toMediaEvent(event: WebhookEvent): MediaEvent {
   };
 }
 
+function isNotFound(error: unknown): boolean {
+  return error instanceof ServerError && error.status === 404;
+}
+
 async function ignoreNotFound(call: Promise<unknown>): Promise<void> {
   try {
     await call;
   } catch (error) {
-    if (error instanceof ServerError && error.status === 404) return;
+    if (isNotFound(error)) return;
     throw error;
   }
 }

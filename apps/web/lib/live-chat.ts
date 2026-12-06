@@ -90,15 +90,28 @@ export function applyChatEvent(
       return {
         ...chat,
         studentChatEnabled: event.studentChatEnabled,
-        // The teacher always may write while live; students follow the setting.
-        canSend: chat.canModerate ? chat.canSend : event.studentChatEnabled,
+        // The teacher always may write while live; students follow the setting, unless the
+        // teacher turned chat off for them alone (Sprint 16, D5).
+        canSend: chat.canModerate ? chat.canSend : event.studentChatEnabled && !chat.mutedForYou,
       };
   }
 }
 
+/** The chat after the teacher changed this student's own chat permission (Sprint 16, D5). */
+export function withChatAllowed(
+  chat: ClassroomMessagesResponse,
+  allowed: boolean,
+): ClassroomMessagesResponse {
+  if (chat.canModerate || chat.mutedForYou === !allowed) return chat;
+  return { ...chat, mutedForYou: !allowed, canSend: allowed && chat.studentChatEnabled };
+}
+
 /** Why the reader can't write, in words, or null if they can. */
 export function chatClosedReason(
-  chat: Pick<ClassroomMessagesResponse, 'canSend' | 'canModerate' | 'studentChatEnabled'>,
+  chat: Pick<
+    ClassroomMessagesResponse,
+    'canSend' | 'canModerate' | 'studentChatEnabled' | 'mutedForYou'
+  >,
   live: boolean,
 ): string | null {
   if (chat.canSend) return null;
@@ -106,6 +119,7 @@ export function chatClosedReason(
   if (!chat.canModerate && !chat.studentChatEnabled) {
     return 'The teacher has turned off chat for students.';
   }
+  if (chat.mutedForYou) return 'The teacher has turned off chat for you.';
   return 'You can read the chat but not write in it.';
 }
 

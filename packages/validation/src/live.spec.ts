@@ -2,10 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   CHAT_MESSAGE_MAX_LENGTH,
   liveFormSchema,
+  muteParticipantSchema,
+  raiseHandSchema,
   scheduleLiveSessionSchema,
   sendClassroomMessageSchema,
   updateClassroomChatSchema,
   updateLiveSessionSchema,
+  updateStudentAccessSchema,
 } from './live.js';
 
 const valid = {
@@ -109,5 +112,32 @@ describe('updateClassroomChatSchema (Sprint 15)', () => {
     expect(
       updateClassroomChatSchema.safeParse({ studentChatEnabled: true, extra: 1 }).success,
     ).toBe(false);
+  });
+});
+
+describe('classroom controls schemas (Sprint 16)', () => {
+  it('raises or lowers a hand with a strict yes or no', () => {
+    expect(raiseHandSchema.parse({ raised: true })).toEqual({ raised: true });
+    expect(raiseHandSchema.safeParse({ raised: 'yes' }).success).toBe(false);
+    expect(raiseHandSchema.safeParse({}).success).toBe(false);
+    expect(raiseHandSchema.safeParse({ raised: true, userId: 'x' }).success).toBe(false);
+  });
+
+  it('mutes a microphone or a camera only', () => {
+    expect(muteParticipantSchema.parse({ source: 'camera' })).toEqual({ source: 'camera' });
+    expect(muteParticipantSchema.safeParse({ source: 'screen' }).success).toBe(false);
+    expect(muteParticipantSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('changes at least one permission, with nothing else', () => {
+    expect(updateStudentAccessSchema.parse({ microphoneAllowed: false })).toEqual({
+      microphoneAllowed: false,
+    });
+    expect(
+      updateStudentAccessSchema.parse({ screenShareAllowed: true, chatAllowed: false }),
+    ).toEqual({ screenShareAllowed: true, chatAllowed: false });
+    expect(updateStudentAccessSchema.safeParse({}).success).toBe(false);
+    expect(updateStudentAccessSchema.safeParse({ cameraAllowed: 1 }).success).toBe(false);
+    expect(updateStudentAccessSchema.safeParse({ blocked: true }).success).toBe(false);
   });
 });

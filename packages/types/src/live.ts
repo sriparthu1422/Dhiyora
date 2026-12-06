@@ -133,6 +133,8 @@ export interface ClassroomMessagesResponse {
   canSend: boolean;
   /** Whether the reader may remove messages and switch student chat off (the class's teacher). */
   canModerate: boolean;
+  /** The teacher turned off chat for this reader only (Sprint 16, D5). */
+  mutedForYou: boolean;
 }
 
 export interface SendClassroomMessageRequest {
@@ -161,3 +163,76 @@ export type ClassroomChatEvent =
   | { type: 'message'; message: ClassroomMessageView }
   | { type: 'removed'; messageId: string }
   | { type: 'settings'; studentChatEnabled: boolean };
+
+// ── Classroom controls (Sprint 16, Phase 2.7, ADR 0019) ─────────────────
+
+/** What the teacher lets one student use. LiveKit and the API enforce it. */
+export interface LiveStudentAccess {
+  microphoneAllowed: boolean;
+  cameraAllowed: boolean;
+  /** One student at a time (D2). */
+  screenShareAllowed: boolean;
+  chatAllowed: boolean;
+}
+
+/** A student's own controls, as they see them. */
+export interface LiveMyControls extends LiveStudentAccess {
+  handRaisedAt: string | null;
+  /** Removed by the teacher: they can't join this session again until let back in (D3). */
+  blocked: boolean;
+}
+
+/** One student as the teacher's controls show them. */
+export interface LiveStudentControls extends LiveMyControls {
+  userId: string;
+  name: string;
+  /** Connected right now (as last reported by LiveKit). */
+  connected: boolean;
+}
+
+export interface LiveControlsResponse {
+  /** True for the class's teacher. */
+  canControl: boolean;
+  /** Students: their own controls. Null for the teacher. */
+  me: LiveMyControls | null;
+  /** Teacher: every student who joined or was given settings, by name. Null for students. */
+  students: LiveStudentControls[] | null;
+}
+
+export interface RaiseHandRequest {
+  raised: boolean;
+}
+
+export type LiveMuteSource = 'microphone' | 'camera';
+
+export interface MuteParticipantRequest {
+  source: LiveMuteSource;
+}
+
+/** At least one of the four. */
+export type UpdateStudentAccessRequest = Partial<LiveStudentAccess>;
+
+export interface LiveStudentControlsResponse {
+  student: LiveStudentControls;
+}
+
+export interface LiveMyControlsResponse {
+  me: LiveMyControls;
+}
+
+export interface MuteEveryoneResponse {
+  /** How many students' microphones were turned off. */
+  muted: number;
+}
+
+/**
+ * What the API sends into the LiveKit room on this topic, only to the people concerned: the
+ * teacher gets `student` updates; a student gets their own `access` and `muted` events. Browsers
+ * ignore events that come from a participant.
+ */
+export const CLASSROOM_CONTROLS_TOPIC = 'dhiyora.controls';
+
+export type ClassroomControlsEvent =
+  | { type: 'student'; student: LiveStudentControls }
+  | { type: 'access'; me: LiveMyControls }
+  | { type: 'muted'; source: LiveMuteSource };

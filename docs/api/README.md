@@ -347,3 +347,34 @@ the server, never from another participant.
 | `PATCH /api/live-sessions/:sessionId/chat`                 | class teacher                          | `{ studentChatEnabled }`; while scheduled or live (`409` after); audited (`live.chat.settings`)                                                         |
 
 School administrators get `403` when writing, removing or switching chat.
+
+## Classroom controls (Sprint 16)
+
+The teacher's controls of one live session (ADR 0019). Access is the session's own (`404` for anyone
+who can't see it). Every control is enforced by LiveKit (room permissions, server-side mutes,
+disconnecting) or by the API (joining, chat), never only by the page. Changes are saved, then sent
+into the room on the topic `dhiyora.controls`, only to the teacher (`{ type: 'student' }`) and the
+student concerned (`{ type: 'access' | 'muted' }`). Teacher actions work only while the class is
+live (`409` otherwise), on actively enrolled students of the class (`404` for anyone else), and
+answer `503` without changing anything if LiveKit can't be reached.
+
+| Endpoint                                                          | Who                     | Notes                                                                                                                                                 |
+| ----------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/live-sessions/:sessionId/controls`                      | teacher, admin, student | `{ canControl, me, students }`: students get only `me`; the teacher (and administrators, read only) get `students`                                    |
+| `PUT /api/live-sessions/:sessionId/hand`                          | active enrolled student | `{ raised }`; LIVE-08; 20/minute per account; `{ me }`                                                                                                |
+| `DELETE /api/live-sessions/:sessionId/participants/:userId/hand`  | class teacher           | Lowers a student's hand; `{ student }`                                                                                                                |
+| `POST /api/live-sessions/:sessionId/participants/:userId/mute`    | class teacher           | `{ source: 'microphone' \| 'camera' }`; LIVE-09: muted on the server, the student may turn it on again (D1); `204`                                    |
+| `POST /api/live-sessions/:sessionId/mute-all`                     | class teacher           | Every student's microphone; `{ muted }` (how many were on)                                                                                            |
+| `PATCH /api/live-sessions/:sessionId/participants/:userId`        | class teacher           | Any of `{ microphoneAllowed, cameraAllowed, screenShareAllowed, chatAllowed }`; one screen sharer at a time (D2); audited (`live.participant.access`) |
+| `POST /api/live-sessions/:sessionId/participants/:userId/remove`  | class teacher           | Disconnects the student and keeps them out of this session (D3); audited (`live.participant.remove`)                                                  |
+| `POST /api/live-sessions/:sessionId/participants/:userId/readmit` | class teacher           | Lets a removed student join again; audited (`live.participant.readmit`)                                                                               |
+
+Teacher actions are limited to 120 a minute per account. Students and school administrators get
+`403` for the teacher's actions.
+
+Also changed in Sprint 16:
+
+- `POST /api/live-sessions/:sessionId/join`: a student the teacher removed gets `403`; a student's
+  room pass carries only what the teacher allows them to publish.
+- `POST /api/live-sessions/:sessionId/messages`: `403` "The teacher has turned off chat for you."
+  for a student whose chat is off; `GET …/messages` adds `mutedForYou`.

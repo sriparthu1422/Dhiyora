@@ -11,6 +11,7 @@ import type {
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -23,7 +24,7 @@ import { ClassAccessService } from '../classes/class-access.service.js';
 import { DomainEvents } from '../events/domain-events.js';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { roomNameFor } from './live-grants.js';
+import { type MediaAccess, mediaAccessOf, roomNameFor } from './live-grants.js';
 import { LiveMedia } from './live-media.js';
 import { closeOpenConnections } from './live-presence.js';
 import { LIVE_MESSAGES, scheduleRefusal, startRefusal } from './live-rules.js';
@@ -383,7 +384,8 @@ export class LiveSessionsService {
   /**
    * LIVE-03, LIVE-04, INT-03, INT-04: the six checks (architecture rules), then a pass for this
    * room only: 1. signed in (session guard); 2. active account; 3. enrolled in the class, or its
-   * teacher; 4. the session belongs to that class; 5. it is live; 6. the role allows joining.
+   * teacher; 4. the session belongs to that class; 5. it is live; 6. the role allows joining,
+   * and the teacher has not removed them from this session (Sprint 16).
    */
   async join(actor: AuthUser, sessionId: string): Promise<JoinLiveSessionResponse> {
     this.requireSetUp();
@@ -394,8 +396,24 @@ export class LiveSessionsService {
       throw new ConflictException(LIVE_MESSAGES.notLive);
     }
     const role = viewerRole === 'host' ? 'HOST' : 'STUDENT';
+    // Sprint 16: a student removed by the teacher stays out (D3), and the pass carries only what
+    // the teacher lets them use.
+    let access: MediaAccess | undefined;
+    if (role === 'STUDENT') {
+      const saved = await this.prisma.liveSessionParticipant.findUnique({
+        where: { liveSessionId_userId: { liveSessionId: row.id, userId: actor.id } },
+      });
+      if (saved?.blockedAt) throw new ForbiddenException(LIVE_MESSAGES.removed);
+      if (saved) access = mediaAccessOf(saved);
+    }
     const pass = await this.mediaCall(() =>
-      this.media.issuePass({ roomName: row.roomName, identity: actor.id, name: actor.name, role }),
+      this.media.issuePass({
+        roomName: row.roomName,
+        identity: actor.id,
+        name: actor.name,
+        role,
+        access,
+      }),
     );
     return {
       url: this.media.publicUrl,

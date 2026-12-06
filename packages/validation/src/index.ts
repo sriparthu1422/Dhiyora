@@ -139,8 +139,11 @@ export {
   liveFormSchema,
   type LiveFormValues,
   liveTitleSchema,
+  muteParticipantSchema,
+  raiseHandSchema,
   scheduleLiveSessionSchema,
   sendClassroomMessageSchema,
   updateClassroomChatSchema,
   updateLiveSessionSchema,
+  updateStudentAccessSchema,
 } from './live.js';

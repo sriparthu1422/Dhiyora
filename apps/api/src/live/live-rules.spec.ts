@@ -1,6 +1,6 @@
 import { TrackSource } from 'livekit-server-sdk';
 import { describe, expect, it } from 'vitest';
-import { roomGrant, roomNameFor } from './live-grants.js';
+import { publishRights, roomGrant, roomNameFor } from './live-grants.js';
 import {
   actionsFor,
   LIVE_MESSAGES,
@@ -131,6 +131,39 @@ describe('roomGrant (S13-4: least privilege)', () => {
     const grant = roomGrant('dhiyora-abc', 'HOST');
     expect(grant.canPublishSources).toContain(TrackSource.SCREEN_SHARE);
     expect(grant).toMatchObject({ canPublishData: true, roomAdmin: false, roomCreate: false });
+  });
+  it('gives a student only what the teacher allows (Sprint 16)', () => {
+    const noMic = roomGrant('dhiyora-abc', 'STUDENT', {
+      microphone: false,
+      camera: true,
+      screenShare: false,
+    });
+    expect(noMic).toMatchObject({ canPublish: true, canPublishSources: [TrackSource.CAMERA] });
+    const sharing = roomGrant('dhiyora-abc', 'STUDENT', {
+      microphone: true,
+      camera: false,
+      screenShare: true,
+    });
+    expect(sharing.canPublishSources).toEqual([
+      TrackSource.MICROPHONE,
+      TrackSource.SCREEN_SHARE,
+      TrackSource.SCREEN_SHARE_AUDIO,
+    ]);
+    expect(sharing.canPublishData).toBe(false);
+  });
+  it('never sends an empty source list, which LiveKit would read as "everything"', () => {
+    const nothing = publishRights('STUDENT', {
+      microphone: false,
+      camera: false,
+      screenShare: false,
+    });
+    expect(nothing.canPublish).toBe(false);
+    expect(nothing.canPublishSources.length).toBeGreaterThan(0);
+    // The teacher is never restricted.
+    expect(
+      publishRights('HOST', { microphone: false, camera: false, screenShare: false })
+        .canPublishSources,
+    ).toContain(TrackSource.MICROPHONE);
   });
   it('names rooms after the session, never after user input', () => {
     expect(roomNameFor('7f3c')).toBe('dhiyora-7f3c');

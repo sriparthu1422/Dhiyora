@@ -4,6 +4,14 @@ import type {
   ClassroomMessagesResponse,
   ClassroomMessageView,
   JoinLiveSessionResponse,
+  LiveControlsResponse,
+  LiveMuteSource,
+  LiveMyControls,
+  LiveMyControlsResponse,
+  LiveStudentControls,
+  LiveStudentControlsResponse,
+  MuteEveryoneResponse,
+  UpdateStudentAccessRequest,
   LiveSessionDetail,
   LiveSessionResponse,
   LiveSessionsResponse,
@@ -21,6 +29,7 @@ export const liveKeys = {
   forClass: (classId: string) => ['live', 'class', classId] as const,
   detail: (sessionId: string) => ['live', 'session', sessionId] as const,
   chat: (sessionId: string) => ['live', 'chat', sessionId] as const,
+  controls: (sessionId: string) => ['live', 'controls', sessionId] as const,
 };
 
 /** Every class the user teaches or attends, or one class (`classId`). */
@@ -97,4 +106,74 @@ export function setStudentChat(
     method: 'PATCH',
     body: { studentChatEnabled },
   });
+}
+
+// ── Classroom controls (Sprint 16, ADR 0019) ────────────────────────────
+
+const student = (sessionId: string, userId: string) =>
+  `${one(sessionId)}/participants/${id(userId)}`;
+
+export function fetchControls(sessionId: string): Promise<LiveControlsResponse> {
+  return apiFetch<LiveControlsResponse>(`${one(sessionId)}/controls`);
+}
+
+/** A student raises or lowers their own hand (LIVE-08). */
+export async function raiseHand(sessionId: string, raised: boolean): Promise<LiveMyControls> {
+  return (
+    await apiFetch<LiveMyControlsResponse>(`${one(sessionId)}/hand`, {
+      method: 'PUT',
+      body: { raised },
+    })
+  ).me;
+}
+
+export async function lowerStudentHand(
+  sessionId: string,
+  userId: string,
+): Promise<LiveStudentControls> {
+  return (
+    await apiFetch<LiveStudentControlsResponse>(`${student(sessionId, userId)}/hand`, {
+      method: 'DELETE',
+    })
+  ).student;
+}
+
+export function muteStudent(
+  sessionId: string,
+  userId: string,
+  source: LiveMuteSource,
+): Promise<void> {
+  return apiFetch<void>(`${student(sessionId, userId)}/mute`, {
+    method: 'POST',
+    body: { source },
+  });
+}
+
+export function muteEveryone(sessionId: string): Promise<MuteEveryoneResponse> {
+  return apiFetch<MuteEveryoneResponse>(`${one(sessionId)}/mute-all`, { method: 'POST' });
+}
+
+export async function setStudentAccess(
+  sessionId: string,
+  userId: string,
+  changes: UpdateStudentAccessRequest,
+): Promise<LiveStudentControls> {
+  return (
+    await apiFetch<LiveStudentControlsResponse>(student(sessionId, userId), {
+      method: 'PATCH',
+      body: changes,
+    })
+  ).student;
+}
+
+export async function removeStudent(
+  sessionId: string,
+  userId: string,
+  action: 'remove' | 'readmit',
+): Promise<LiveStudentControls> {
+  return (
+    await apiFetch<LiveStudentControlsResponse>(`${student(sessionId, userId)}/${action}`, {
+      method: 'POST',
+    })
+  ).student;
 }

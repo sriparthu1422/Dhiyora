@@ -6,6 +6,7 @@ import {
   chatClosedReason,
   mergeMessages,
   parseChatEvent,
+  withChatAllowed,
 } from './live-chat';
 
 const msg = (id: string, at: string, extra: Partial<ClassroomMessageView> = {}) =>
@@ -28,6 +29,7 @@ const chat = (extra: Partial<ClassroomMessagesResponse> = {}): ClassroomMessages
   studentChatEnabled: true,
   canSend: true,
   canModerate: false,
+  mutedForYou: false,
   ...extra,
 });
 
@@ -106,6 +108,26 @@ describe('classroom chat helpers (Sprint 15)', () => {
     expect(chatClosedReason(chat({ canSend: false }), true)).toBe(
       'You can read the chat but not write in it.',
     );
+  });
+
+  it('keeps one student’s chat off when the teacher turns class chat back on (Sprint 16)', () => {
+    const muted = withChatAllowed(chat(), false);
+    expect(muted).toMatchObject({ mutedForYou: true, canSend: false });
+    expect(chatClosedReason(muted, true)).toBe('The teacher has turned off chat for you.');
+    const classBackOn = applyChatEvent(
+      { ...muted, studentChatEnabled: false },
+      { type: 'settings', studentChatEnabled: true },
+      's1',
+    );
+    expect(classBackOn.canSend).toBe(false);
+    expect(withChatAllowed(muted, true)).toMatchObject({ mutedForYou: false, canSend: true });
+    // The class-wide message wins while chat is off for everyone.
+    expect(chatClosedReason({ ...muted, studentChatEnabled: false }, true)).toBe(
+      'The teacher has turned off chat for students.',
+    );
+    // The teacher is never muted.
+    const teacher = chat({ canModerate: true });
+    expect(withChatAllowed(teacher, false)).toBe(teacher);
   });
 
   it('offers screen sharing on computers only', () => {
