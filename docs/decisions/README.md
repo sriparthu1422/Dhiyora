@@ -18,3 +18,4 @@
 | [0014](0014-trusted-client-address.md)           | Trusted client address (X-Forwarded-For)          | Accepted (owner-approved) |
 | [0015](0015-layer1-release-hardening.md)         | Layer 1 release hardening                         | Accepted (owner-approved) |
 | [0016](0016-live-classes-livekit.md)             | Live classes with LiveKit                         | Accepted (owner-approved) |
+| [0017](0017-video-and-audio.md)                  | Video and audio in live classes                   | Accepted (owner-approved) |

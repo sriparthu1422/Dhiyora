@@ -156,7 +156,8 @@ browser can reach its media ports (7881/tcp, 7882/udp).
 ## Consequences
 
 - The page `Permissions-Policy` from ADR 0015 still turns off the camera, microphone and screen
-  capture. Sprint 14 must allow them for this site before video and audio can work.
+  capture. Sprint 14 must allow them for this site before video and audio can work (done: ADR
+  0017).
 - CI starts the LiveKit container. The end-to-end test and an API smoke test use the real LiveKit
   server; the other API integration tests use the fake.
 - Recording is not enabled. `LiveSession.recordingEnabled` is stored, but nothing records until

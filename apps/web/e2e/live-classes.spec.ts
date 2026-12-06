@@ -11,7 +11,7 @@ function localTime(minutes: number): string {
 
 /**
  * Sprint 13 — live classes, through the UI and the real LiveKit server started by `pnpm db:up`
- * (and in CI). Camera and microphone come in Sprint 14; the room shows who is connected.
+ * (and in CI). Video and audio are tested in video-audio.spec.ts (Sprint 14).
  */
 test.describe('Sprint 13 — live classes', () => {
   test('LIVE-01 to LIVE-04, END-01: schedule, start, join with LiveKit, refuse outsiders, end', async ({

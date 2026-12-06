@@ -174,9 +174,10 @@ function TeacherActions({ session }: { session: LiveSessionSummary }) {
   const refresh = useRefreshLive();
   const start = useMutation({
     mutationFn: () => liveSessionAction(session.id, 'start'),
-    onSuccess: async () => {
-      await refresh();
+    onSuccess: () => {
+      // Go to the room straight away (it loads the session itself); the lists refresh meanwhile.
       router.push(roomHref('teacher', session.id));
+      void refresh();
     },
     onError: (error) => toast.error(errorText(error)),
   });
