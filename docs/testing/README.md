@@ -36,7 +36,7 @@ First Playwright run: `pnpm --filter @dhiyora/web exec playwright install chromi
 Tests named with an acceptance ID (e.g. `CLS-05`) belong to the catalogue in
 `.claude/rules/testing.md`. The mapping is in the release report.
 
-## Live classes (Sprint 13)
+## Live classes (Sprints 13–14)
 
 `pnpm db:up` also starts a local LiveKit server (Docker, ports 7880–7882), and the end-to-end tests
 use it.
@@ -46,6 +46,11 @@ use it.
 | Live classes (API)  | `apps/api/test/live/live.e2e-spec.ts`          | LIVE-01–04, END-01/02, INT-01–05, INT-10–12; signed webhook; rate limit. LiveKit is replaced by a fake          |
 | LiveKit smoke (API) | `apps/api/test/live/livekit-smoke.e2e-spec.ts` | The real LiveKit server accepts our room, pass and removal calls. Skipped locally without settings; fails in CI |
 | Live classes (UI)   | `apps/web/e2e/live-classes.spec.ts`            | Schedule, start, join and end through the UI, with the real LiveKit server                                      |
+| Video and audio     | `apps/web/e2e/video-audio.spec.ts`             | LIVE-05, LIVE-06; device choice; blocked and missing devices; reconnection (real LiveKit, simulated devices)    |
+| Live media (unit)   | `apps/web/lib/live-media.spec.ts`              | Device error messages, signal labels, tile order, remembered devices, video quality by role                     |
+
+Playwright runs the full Chromium build with Chrome's simulated camera and microphone
+(`--use-fake-device-for-media-stream`); each test grants or refuses the camera and microphone itself.
 
 ## Continuous integration
 

@@ -27,7 +27,19 @@ export default defineConfig({
     baseURL: 'http://localhost:3000',
     trace: 'on-first-retry',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        // Live classes (Sprint 14): Chrome's simulated camera and microphone instead of real ones.
+        // Tests still decide whether the browser allows them (grantPermissions). The full Chromium
+        // build is used because the smaller headless shell cannot capture media ("Not supported").
+        channel: 'chromium',
+        launchOptions: { args: ['--use-fake-device-for-media-stream'] },
+      },
+    },
+  ],
   webServer: [
     {
       command: 'pnpm --filter @dhiyora/api start',

@@ -23,25 +23,41 @@ import {
   type Participant,
   Room,
   RoomEvent,
+  type RoomOptions,
+  supportsAudioOutputSelection,
+  Track,
+  VideoPresets,
 } from 'livekit-client';
-import { ArrowLeftIcon, UsersIcon } from 'lucide-react';
+import { ArrowLeftIcon, MicOffIcon, UsersIcon, Volume2Icon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '@/lib/api/client';
 import { fetchLiveSession, joinLiveSession, liveKeys } from '@/lib/api/live';
+import {
+  type DeviceKind,
+  type DevicePrefs,
+  type DeviceProblem,
+  deviceProblem,
+  loadDevicePrefs,
+  orderPeople,
+  saveDevicePref,
+  signalLabel,
+  videoQuality,
+} from '@/lib/live-media';
 import { errorText } from '../classes/shared';
 import { EndClassButton } from './live-classes';
+import {
+  DevicePicker,
+  type Devices,
+  MediaButtons,
+  type Person,
+  RemoteAudio,
+  VideoTile,
+} from './media';
 import { PhaseBadge, SessionTime } from './shared';
 
 type Role = 'teacher' | 'student';
-
-interface Person {
-  identity: string;
-  name: string;
-  host: boolean;
-  me: boolean;
-}
 
 /** Why the room closed for this person, in words. Null: they left themselves. */
 function goneReason(reason: DisconnectReason | undefined): string | null {
@@ -69,15 +85,72 @@ function isHost(p: Participant): boolean {
 }
 
 function peopleIn(room: Room): Person[] {
-  const all = [room.localParticipant, ...room.remoteParticipants.values()];
-  return all
-    .map((p) => ({
-      identity: p.identity,
-      name: p.name || 'Someone',
-      host: isHost(p),
-      me: p === room.localParticipant,
-    }))
-    .sort((a, b) => (a.host !== b.host ? (a.host ? -1 : 1) : a.name.localeCompare(b.name)));
+  const all: Participant[] = [room.localParticipant, ...room.remoteParticipants.values()];
+  return orderPeople(
+    all.map((p) => {
+      const me = p === room.localParticipant;
+      const camera = p.getTrackPublication(Track.Source.Camera);
+      const mic = p.getTrackPublication(Track.Source.Microphone);
+      const cameraOn = !!camera && !camera.isMuted;
+      return {
+        identity: p.identity,
+        name: p.name || 'Someone',
+        host: isHost(p),
+        me,
+        speaking: p.isSpeaking,
+        signal: signalLabel(p.connectionQuality),
+        cameraOn,
+        micOn: !!mic && !mic.isMuted,
+        video: cameraOn ? camera.videoTrack : undefined,
+        audio: !me ? mic?.audioTrack : undefined,
+      };
+    }),
+  );
+}
+
+/** Room settings: video quality by role (D4) and the devices chosen on this browser (D5). */
+function roomOptions(role: Role, prefs: DevicePrefs): RoomOptions {
+  const quality = videoQuality(role);
+  return {
+    adaptiveStream: true,
+    dynacast: true,
+    videoCaptureDefaults: {
+      resolution: VideoPresets[`h${quality.height}`].resolution,
+      ...(prefs.videoinput && { deviceId: { ideal: prefs.videoinput } }),
+    },
+    audioCaptureDefaults: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      ...(prefs.audioinput && { deviceId: { ideal: prefs.audioinput } }),
+    },
+    ...(prefs.audiooutput && { audioOutput: { deviceId: prefs.audiooutput } }),
+    publishDefaults: {
+      simulcast: true,
+      videoSimulcastLayers: quality.layers.map((h) => VideoPresets[`h${h}`]),
+    },
+  };
+}
+
+const NO_DEVICES: Devices = { videoinput: [], audioinput: [], audiooutput: [] };
+
+async function listDevices(): Promise<Devices> {
+  const list = (kind: MediaDeviceKind) =>
+    Room.getLocalDevices(kind, false).catch((): MediaDeviceInfo[] => []);
+  const [videoinput, audioinput, audiooutput] = await Promise.all([
+    list('videoinput'),
+    list('audioinput'),
+    list('audiooutput'),
+  ]);
+  return { videoinput, audioinput, audiooutput };
+}
+
+function browserStorage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
 }
 
 const STATE_LABEL: Record<ConnectionState, string> = {
@@ -89,8 +162,8 @@ const STATE_LABEL: Record<ConnectionState, string> = {
 };
 
 /**
- * The live classroom (S13-6). In Sprint 13 it connects to the room with a pass from the API and
- * shows who is there; camera and microphone are added in Sprint 14.
+ * The live classroom: the room pass from the API (S13-6), then video and audio (Sprint 14,
+ * ADR 0017). Everyone joins with the camera and microphone off.
  */
 export function LiveRoomPage({ sessionId, role }: { sessionId: string; role: Role }) {
   const session = useQuery({
@@ -169,23 +242,100 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
   const router = useRouter();
   const queryClient = useQueryClient();
   const roomRef = useRef<Room | null>(null);
+  // What the person last turned on, so "Try again" brings it back (S14-5).
+  const wanted = useRef<Record<DeviceKind, boolean>>({ camera: false, microphone: false });
   const [state, setState] = useState<ConnectionState>(ConnectionState.Connecting);
   const [people, setPeople] = useState<Person[]>([]);
   const [problem, setProblem] = useState<string | null>(null);
+  const [deviceIssue, setDeviceIssue] = useState<DeviceProblem | null>(null);
+  const [audioBlocked, setAudioBlocked] = useState(false);
+  const [busy, setBusy] = useState<DeviceKind | null>(null);
+  const [devices, setDevices] = useState<Devices>(NO_DEVICES);
+  const [active, setActive] = useState<DevicePrefs>({});
   const [attempt, setAttempt] = useState(0);
+
+  const refreshDevices = useCallback(async (room: Room) => {
+    const list = await listDevices();
+    if (roomRef.current !== room) return;
+    setDevices(list);
+    setActive({
+      videoinput: room.getActiveDevice('videoinput'),
+      audioinput: room.getActiveDevice('audioinput'),
+      audiooutput: room.getActiveDevice('audiooutput'),
+    });
+  }, []);
+
+  /** Turns your own camera or microphone on or off (S14-3), explaining any failure (S14-6). */
+  const setDevice = useCallback(
+    async (room: Room, kind: DeviceKind, on: boolean) => {
+      setBusy(kind);
+      setDeviceIssue(null);
+      try {
+        const me = room.localParticipant;
+        if (kind === 'camera') await me.setCameraEnabled(on);
+        else await me.setMicrophoneEnabled(on);
+        // LiveKit sometimes reports a failure without throwing: check that it really started.
+        const started = kind === 'camera' ? me.isCameraEnabled : me.isMicrophoneEnabled;
+        if (on && !started) {
+          throw (
+            (kind === 'camera' ? me.lastCameraError : me.lastMicrophoneError) ??
+            new Error(`The ${kind} did not start`)
+          );
+        }
+        wanted.current[kind] = on;
+        if (on) void refreshDevices(room);
+      } catch (error) {
+        wanted.current[kind] = false;
+        if (roomRef.current === room) setDeviceIssue(deviceProblem(error, kind));
+      } finally {
+        if (roomRef.current === room) {
+          setBusy(null);
+          setPeople(peopleIn(room));
+        }
+      }
+    },
+    [refreshDevices],
+  );
 
   useEffect(() => {
     let cancelled = false;
-    const room = new Room({ adaptiveStream: true, dynacast: true });
+    const room = new Room(roomOptions(role, loadDevicePrefs(browserStorage())));
     roomRef.current = room;
-    const update = () => setPeople(peopleIn(room));
+    const update = () => {
+      if (!cancelled) setPeople(peopleIn(room));
+    };
     room
       .on(RoomEvent.ConnectionStateChanged, (next) => setState(next))
       .on(RoomEvent.ParticipantConnected, update)
       .on(RoomEvent.ParticipantDisconnected, update)
       .on(RoomEvent.ParticipantMetadataChanged, update)
+      .on(RoomEvent.TrackPublished, update)
+      .on(RoomEvent.TrackUnpublished, update)
+      .on(RoomEvent.TrackSubscribed, update)
+      .on(RoomEvent.TrackUnsubscribed, update)
+      .on(RoomEvent.TrackMuted, update)
+      .on(RoomEvent.TrackUnmuted, update)
+      .on(RoomEvent.LocalTrackPublished, update)
+      .on(RoomEvent.LocalTrackUnpublished, update)
+      .on(RoomEvent.ActiveSpeakersChanged, update)
+      .on(RoomEvent.ConnectionQualityChanged, update)
+      .on(RoomEvent.Reconnected, update)
+      .on(RoomEvent.AudioPlaybackStatusChanged, () => setAudioBlocked(!room.canPlaybackAudio))
+      // A device failing later (unplugged, taken by another app) is explained the same way.
+      .on(RoomEvent.MediaDevicesError, (error, kind) => {
+        if (cancelled) return;
+        setDeviceIssue(
+          kind === 'audiooutput'
+            ? { title: 'Couldn’t use the speaker', description: 'Try another speaker.' }
+            : deviceProblem(error, kind === 'videoinput' ? 'camera' : 'microphone'),
+        );
+        update();
+      })
+      .on(RoomEvent.MediaDevicesChanged, () => void refreshDevices(room))
+      .on(RoomEvent.ActiveDeviceChanged, () => void refreshDevices(room))
       .on(RoomEvent.Disconnected, (reason) => {
         setPeople([]);
+        setBusy(null);
         const why = goneReason(reason);
         if (why) setProblem(why);
         void queryClient.invalidateQueries({ queryKey: liveKeys.all });
@@ -193,11 +343,19 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
 
     (async () => {
       setProblem(null);
+      setDeviceIssue(null);
       try {
         const pass = await joinLiveSession(session.id);
         if (cancelled) return;
         await room.connect(pass.url, pass.token, { autoSubscribe: true });
-        if (!cancelled) update();
+        if (cancelled) return;
+        update();
+        setAudioBlocked(!room.canPlaybackAudio);
+        void refreshDevices(room);
+        // Everyone joins with both off (D2); after "Try again", what was on comes back on.
+        for (const kind of ['microphone', 'camera'] as const) {
+          if (wanted.current[kind] && !cancelled) await setDevice(room, kind, true);
+        }
       } catch (error) {
         if (cancelled) return;
         setState(ConnectionState.Disconnected);
@@ -210,7 +368,44 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
       void room.disconnect();
       roomRef.current = null;
     };
-  }, [session.id, attempt, queryClient]);
+  }, [session.id, attempt, queryClient, role, refreshDevices, setDevice]);
+
+  const toggle = useCallback(
+    (kind: DeviceKind) => {
+      const room = roomRef.current;
+      if (!room) return;
+      const on =
+        kind === 'camera'
+          ? room.localParticipant.isCameraEnabled
+          : room.localParticipant.isMicrophoneEnabled;
+      void setDevice(room, kind, !on);
+    },
+    [setDevice],
+  );
+
+  const choose = useCallback(async (kind: keyof DevicePrefs, deviceId: string) => {
+    const room = roomRef.current;
+    if (!room) return;
+    saveDevicePref(browserStorage(), kind, deviceId);
+    setActive((a) => ({ ...a, [kind]: deviceId }));
+    setDeviceIssue(null);
+    try {
+      await room.switchActiveDevice(kind, deviceId);
+    } catch (error) {
+      setDeviceIssue(
+        kind === 'audiooutput'
+          ? { title: 'Couldn’t switch the speaker', description: 'Try another speaker.' }
+          : deviceProblem(error, kind === 'videoinput' ? 'camera' : 'microphone'),
+      );
+    }
+  }, []);
+
+  const startAudio = useCallback(async () => {
+    const room = roomRef.current;
+    if (!room) return;
+    await room.startAudio().catch(() => undefined);
+    setAudioBlocked(!room.canPlaybackAudio);
+  }, []);
 
   const leave = useCallback(async () => {
     await roomRef.current?.disconnect();
@@ -218,6 +413,9 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
   }, [role, router]);
 
   const connected = state === ConnectionState.Connected;
+  const reconnecting =
+    state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting;
+  const me = people.find((p) => p.me);
   return (
     <>
       <Card>
@@ -234,7 +432,9 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
               >
                 <span
                   aria-hidden
-                  className={`size-2 rounded-full ${connected ? 'bg-success' : 'bg-muted-foreground'}`}
+                  className={`size-2 rounded-full ${
+                    connected ? 'bg-success' : reconnecting ? 'bg-warning' : 'bg-muted-foreground'
+                  }`}
                 />
                 {STATE_LABEL[state]}
               </span>
@@ -265,9 +465,64 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
               ) : null}
             </Alert>
           )}
-          <p className="text-sm text-muted-foreground">
-            Video and audio are coming soon. For now, this room shows who is here.
-          </p>
+          {reconnecting && (
+            <Alert data-testid="room-reconnecting">
+              <AlertTitle>Your connection dropped. Reconnecting…</AlertTitle>
+              <AlertDescription>
+                Stay on this page: your camera and microphone come back when you reconnect.
+              </AlertDescription>
+            </Alert>
+          )}
+          {audioBlocked && connected && (
+            <Alert data-testid="room-audio-blocked">
+              <AlertTitle>Your browser is waiting before playing sound</AlertTitle>
+              <AlertDescription>
+                <Button size="sm" onClick={() => void startAudio()}>
+                  <Volume2Icon aria-hidden /> Start audio
+                </Button>
+              </AlertDescription>
+            </Alert>
+          )}
+          {deviceIssue && (
+            <Alert variant="destructive" data-testid="device-problem">
+              <AlertTitle>{deviceIssue.title}</AlertTitle>
+              <AlertDescription>{deviceIssue.description}</AlertDescription>
+            </Alert>
+          )}
+          <MediaButtons
+            cameraOn={!!me?.cameraOn}
+            micOn={!!me?.micOn}
+            busy={busy}
+            disabled={!connected}
+            onToggle={toggle}
+          />
+          {people.length > 0 && (
+            <div
+              className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+              data-testid="video-grid"
+            >
+              {people.map((p) => (
+                <VideoTile key={p.identity} person={p} />
+              ))}
+            </div>
+          )}
+          {people.map((p) => (p.audio ? <RemoteAudio key={p.identity} track={p.audio} /> : null))}
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2>Your devices</h2>
+          </CardTitle>
+          <CardDescription>Your choice is remembered on this browser only.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DevicePicker
+            devices={devices}
+            active={active}
+            canChooseSpeaker={supportsAudioOutputSelection()}
+            onChoose={(kind, id) => void choose(kind, id)}
+          />
         </CardContent>
       </Card>
       <Card>
@@ -288,6 +543,13 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
                   <span className="break-words">{p.name}</span>
                   {p.host && <Badge variant="info">Teacher</Badge>}
                   {p.me && <span className="text-sm text-muted-foreground">(you)</span>}
+                  {!p.micOn && (
+                    <MicOffIcon
+                      role="img"
+                      aria-label="Microphone off"
+                      className="size-4 text-muted-foreground"
+                    />
+                  )}
                 </li>
               ))}
             </ul>

@@ -26,10 +26,13 @@ const securityHeaders = [
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  // Layer 1 needs no camera, microphone or screen; Layer 2 (Sprint 14) allows them for this site.
+  // Live classes (Sprint 14, ADR 0017) use the camera, microphone and screen capture: allowed for
+  // this site's own pages only, never for embedded frames from elsewhere. The browser still asks
+  // each person first. Everything else stays switched off.
   {
     key: 'Permissions-Policy',
-    value: 'camera=(), microphone=(), display-capture=(), geolocation=(), payment=(), usb=()',
+    value:
+      'camera=(self), microphone=(self), display-capture=(self), geolocation=(), payment=(), usb=()',
   },
   // Google sign-in opens a popup that must be able to report back to this page.
   { key: 'Cross-Origin-Opener-Policy', value: 'same-origin-allow-popups' },

@@ -8,7 +8,7 @@ import { TrackSource, type VideoGrant } from 'livekit-server-sdk';
  * - the teacher may publish camera, microphone and screen, and send data messages;
  * - students may publish camera and microphone only (screen sharing needs the teacher's
  *   permission, Sprint 15–16) and cannot send data messages.
- * Camera and microphone are switched on in the browser from Sprint 14.
+ * Camera and microphone are used in the browser from Sprint 14 (ADR 0017).
  */
 export function roomGrant(roomName: string, role: LiveParticipantRole): VideoGrant {
   const host = role === 'HOST';

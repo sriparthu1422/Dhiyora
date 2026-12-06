@@ -43,7 +43,8 @@ changing address does not reset it. Sign-in stays per address because nobody is 
 - `X-Content-Type-Options: nosniff`;
 - `Referrer-Policy: strict-origin-when-cross-origin`;
 - a `Permissions-Policy` that turns off the camera, microphone, screen capture, location, payment
-  and USB. Layer 2 (Sprint 14) must allow the camera, microphone and screen capture for this site;
+  and USB. Layer 2 (Sprint 14) must allow the camera, microphone and screen capture for this site
+  (done: ADR 0017);
 - `Cross-Origin-Opener-Policy: same-origin-allow-popups`, which the Google sign-in popup needs.
 
 A strict script policy (CSP with per-request nonces) needs every page rendered per request, which
@@ -84,7 +85,7 @@ Removing a subject now asks for confirmation first.
 ## Consequences
 
 - No new dependencies and no new endpoints. One migration (collation only).
-- **Sprint 14:** the `Permissions-Policy` must be widened for live classes.
+- **Sprint 14:** the `Permissions-Policy` must be widened for live classes (done: ADR 0017).
 - **Sprint 21:** the strict CSP is still to come.
 - **When more than one API instance runs:** rate-limit counters are still held in memory per API
   instance. Several instances will need shared storage (Redis).

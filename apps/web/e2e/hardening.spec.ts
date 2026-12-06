@@ -13,7 +13,13 @@ test.describe('Sprint 12 — hardening', () => {
     expect(headers['x-frame-options']).toBe('DENY');
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
-    expect(headers['permissions-policy']).toContain('camera=()');
+    // Sprint 14: camera, microphone and screen capture for this site only; the rest stay off.
+    const policy = headers['permissions-policy'];
+    expect(policy).toContain('camera=(self)');
+    expect(policy).toContain('microphone=(self)');
+    expect(policy).toContain('display-capture=(self)');
+    expect(policy).toContain('geolocation=()');
+    expect(policy).not.toContain('*');
     expect(headers['cross-origin-opener-policy']).toBe('same-origin-allow-popups');
 
     // The API answers through the same site with helmet's headers, not a second copy of these.
