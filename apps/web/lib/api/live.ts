@@ -17,8 +17,19 @@ import type {
   LiveSessionsResponse,
   ScheduleLiveSessionRequest,
   UpdateLiveSessionRequest,
+  WhiteboardImageResponse,
+  WhiteboardImageView,
+  WhiteboardResponse,
+  WhiteboardSettingsResponse,
+  WhiteboardSnapshotResponse,
+  WhiteboardSnapshotsResponse,
+  WhiteboardSnapshotView,
+  WhiteboardState,
 } from '@dhiyora/types';
-import { apiFetch } from './client';
+import { CSRF_HEADER, WHITEBOARD_UPDATE_CONTENT_TYPE } from '@dhiyora/types';
+import { toBase64 } from '../whiteboard';
+import { ApiError, apiFetch, getCsrfToken } from './client';
+import { postForm, type UploadHandle } from './upload';
 
 const id = encodeURIComponent;
 const one = (sessionId: string) => `/live-sessions/${id(sessionId)}`;
@@ -30,6 +41,7 @@ export const liveKeys = {
   detail: (sessionId: string) => ['live', 'session', sessionId] as const,
   chat: (sessionId: string) => ['live', 'chat', sessionId] as const,
   controls: (sessionId: string) => ['live', 'controls', sessionId] as const,
+  whiteboardCopies: (sessionId: string) => ['live', 'whiteboard-copies', sessionId] as const,
 };
 
 /** Every class the user teaches or attends, or one class (`classId`). */
@@ -176,4 +188,93 @@ export async function removeStudent(
       method: 'POST',
     })
   ).student;
+}
+
+// ── Whiteboard (Sprint 17, ADR 0020) ──────────────────────────────────
+
+const board = (sessionId: string) => `${one(sessionId)}/whiteboard`;
+
+/** The board, or with `since` (this page's board position) only what it is missing. */
+export async function fetchWhiteboard(
+  sessionId: string,
+  since?: Uint8Array,
+): Promise<WhiteboardState> {
+  const query = since ? `?since=${encodeURIComponent(toBase64(since))}` : '';
+  return (await apiFetch<WhiteboardResponse>(`${board(sessionId)}${query}`)).board;
+}
+
+/** One batch of board changes, sent as raw bytes. A network failure rejects with status 0. */
+export async function sendWhiteboardUpdate(
+  sessionId: string,
+  epoch: number,
+  update: Uint8Array,
+): Promise<void> {
+  const csrf = await getCsrfToken();
+  let res: Response;
+  try {
+    res = await fetch(`/api${board(sessionId)}/updates?epoch=${epoch}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        accept: 'application/json',
+        'content-type': WHITEBOARD_UPDATE_CONTENT_TYPE,
+        [CSRF_HEADER]: csrf,
+      },
+      body: new Uint8Array(update),
+    });
+  } catch {
+    throw new ApiError(0, 'Couldn’t reach Dhiyora. Your drawing is sent when you’re back.');
+  }
+  if (res.ok) return;
+  let message = `Request failed (HTTP ${res.status})`;
+  try {
+    const body = (await res.json()) as { message?: unknown };
+    if (typeof body.message === 'string') message = body.message;
+  } catch {
+    // Not JSON.
+  }
+  throw new ApiError(res.status, message);
+}
+
+export async function setStudentsCanDraw(
+  sessionId: string,
+  studentsCanDraw: boolean,
+): Promise<boolean> {
+  return (
+    await apiFetch<WhiteboardSettingsResponse>(board(sessionId), {
+      method: 'PATCH',
+      body: { studentsCanDraw },
+    })
+  ).studentsCanDraw;
+}
+
+export async function fetchWhiteboardCopies(sessionId: string): Promise<WhiteboardSnapshotView[]> {
+  return (await apiFetch<WhiteboardSnapshotsResponse>(`${board(sessionId)}/snapshots`)).snapshots;
+}
+
+export async function saveWhiteboardCopy(sessionId: string): Promise<WhiteboardSnapshotView> {
+  return (
+    await apiFetch<WhiteboardSnapshotResponse>(`${board(sessionId)}/snapshots`, {
+      method: 'POST',
+    })
+  ).snapshot;
+}
+
+export function restoreWhiteboardCopy(sessionId: string, snapshotId: string): Promise<void> {
+  return apiFetch<void>(`${board(sessionId)}/snapshots/${id(snapshotId)}/restore`, {
+    method: 'POST',
+  });
+}
+
+export function uploadWhiteboardImage(
+  sessionId: string,
+  file: File,
+  onProgress: (fraction: number) => void,
+): UploadHandle<WhiteboardImageView> {
+  return postForm(
+    `${board(sessionId)}/images`,
+    (form) => form.append('file', file),
+    onProgress,
+    (body) => (body as WhiteboardImageResponse).image,
+  );
 }

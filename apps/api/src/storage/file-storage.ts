@@ -1,3 +1,5 @@
+import type { Readable } from 'node:stream';
+
 /** How a browser should handle a file link: show it, or save it. */
 export type FileDisposition = 'inline' | 'attachment';
 
@@ -27,6 +29,12 @@ export abstract class FileStorage {
 
   /** A link to the object that stops working after `expiresInSeconds`. */
   abstract signedUrl(key: string, options: SignedUrlOptions): Promise<string>;
+
+  /**
+   * The object's content, for the API to serve itself after checking access (Sprint 17:
+   * whiteboard images are served from the site's own address so the board can be exported).
+   */
+  abstract read(key: string): Promise<Readable>;
 }
 
 /** How long file links work (S7 plan: 5 minutes). */

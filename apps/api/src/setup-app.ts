@@ -1,5 +1,6 @@
 import { ConfigService } from '@nestjs/config';
 import type { NestExpressApplication } from '@nestjs/platform-express';
+import { WHITEBOARD_UPDATE_CONTENT_TYPE } from '@dhiyora/types';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { Env } from './config/env.js';
@@ -17,5 +18,8 @@ export function setupApp(app: NestExpressApplication): void {
   app.use(cookieParser());
   // LiveKit's webhook (Sprint 13) is signed over its exact body, so it is read as text.
   app.useBodyParser('text', { type: 'application/webhook+json', limit: '1mb' });
+  // Whiteboard changes (Sprint 17) are Yjs updates sent as raw bytes. The service allows 256 KB
+  // and says so; this outer limit only stops anything far larger before it is read.
+  app.useBodyParser('raw', { type: WHITEBOARD_UPDATE_CONTENT_TYPE, limit: '1mb' });
   app.enableShutdownHooks();
 }

@@ -173,6 +173,8 @@ export interface LiveStudentAccess {
   /** One student at a time (D2). */
   screenShareAllowed: boolean;
   chatAllowed: boolean;
+  /** May draw on the whiteboard (Sprint 17, D3). Off by default. */
+  whiteboardAllowed: boolean;
 }
 
 /** A student's own controls, as they see them. */
@@ -209,7 +211,7 @@ export interface MuteParticipantRequest {
   source: LiveMuteSource;
 }
 
-/** At least one of the four. */
+/** At least one of the five. */
 export type UpdateStudentAccessRequest = Partial<LiveStudentAccess>;
 
 export interface LiveStudentControlsResponse {
@@ -236,3 +238,87 @@ export type ClassroomControlsEvent =
   | { type: 'student'; student: LiveStudentControls }
   | { type: 'access'; me: LiveMyControls }
   | { type: 'muted'; source: LiveMuteSource };
+
+// ── Whiteboard (Sprint 17, Phase 2.8, ADR 0020) ─────────────────────────
+
+/** A board as one reader receives it. The board itself is a Yjs document. */
+export interface WhiteboardState {
+  /**
+   * Raised when the teacher brings back a saved copy. Changes made on an older epoch are refused;
+   * the page loads the board again.
+   */
+  epoch: number;
+  /** A Yjs update in base64: the whole board, or (with `since`) only what the reader is missing. */
+  update: string;
+  /** Whether the reader may draw now. The server checks every change again. */
+  canDraw: boolean;
+  /** Why the reader may not draw, or null. */
+  drawRefusal: string | null;
+  /** The class's teacher while the class is live: pages, clearing, images, copies and settings. */
+  canManage: boolean;
+  /** Every student may draw (D3). Otherwise only students the teacher allowed. */
+  studentsCanDraw: boolean;
+  /** The class is live (drawing is possible at all). */
+  live: boolean;
+  /** The reader's own Yjs client IDs on this board: the drawings they may change (D4). */
+  myClientIds: number[];
+}
+
+export interface WhiteboardResponse {
+  board: WhiteboardState;
+}
+
+export interface UpdateWhiteboardRequest {
+  studentsCanDraw: boolean;
+}
+
+export interface WhiteboardSettingsResponse {
+  studentsCanDraw: boolean;
+}
+
+/** A saved copy of a board. */
+export interface WhiteboardSnapshotView {
+  id: string;
+  createdAt: string;
+  /** Null for copies saved automatically when the class ended. */
+  createdByName: string | null;
+  automatic: boolean;
+  sizeBytes: number;
+}
+
+export interface WhiteboardSnapshotsResponse {
+  snapshots: WhiteboardSnapshotView[];
+}
+
+export interface WhiteboardSnapshotResponse {
+  snapshot: WhiteboardSnapshotView;
+}
+
+/** An image uploaded for the board, served through the API (same origin, so export works). */
+export interface WhiteboardImageView {
+  fileId: string;
+  url: string;
+}
+
+export interface WhiteboardImageResponse {
+  image: WhiteboardImageView;
+}
+
+/** Board changes are sent to the API as raw bytes (a Yjs update) with this content type. */
+export const WHITEBOARD_UPDATE_CONTENT_TYPE = 'application/x-dhiyora-whiteboard-update';
+
+/**
+ * What the API sends into the LiveKit room on this topic. Only the server sends it: browsers
+ * ignore whiteboard events that come from a participant.
+ * - `update`: a checked, saved change (base64 Yjs update);
+ * - `fetch`: a change too large for a room message: read what is missing from the API;
+ * - `reset`: the teacher brought back a saved copy: load the board again;
+ * - `settings`: "Everyone can draw" changed.
+ */
+export const WHITEBOARD_TOPIC = 'dhiyora.whiteboard';
+
+export type WhiteboardEvent =
+  | { type: 'update'; epoch: number; update: string }
+  | { type: 'fetch'; epoch: number }
+  | { type: 'reset'; epoch: number }
+  | { type: 'settings'; studentsCanDraw: boolean };

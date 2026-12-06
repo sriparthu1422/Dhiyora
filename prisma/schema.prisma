@@ -92,6 +92,8 @@ enum FilePurpose {
   STUDY_MATERIAL
   ASSIGNMENT_ATTACHMENT
   SUBMISSION_ATTACHMENT
+  /// An image the teacher placed on a live class whiteboard (Sprint 17).
+  WHITEBOARD_IMAGE
 }
 
 enum FileVisibility {
@@ -155,6 +157,10 @@ enum LiveSessionEventType {
   PARTICIPANT_MUTED
   PERMISSIONS_CHANGED
   PARTICIPANT_READMITTED
+  /// Whiteboard (Sprint 17).
+  WHITEBOARD_SETTINGS_CHANGED
+  WHITEBOARD_SAVED
+  WHITEBOARD_RESTORED
 }
 
 enum RecordingStatus {
@@ -216,6 +222,8 @@ model User {
   classroomMessages         ClassroomMessage[]       @relation("ClassroomMessageSender")
   classroomMessagesDeleted  ClassroomMessage[]       @relation("ClassroomMessageDeletedBy")
   whiteboardSnapshots       WhiteboardSnapshot[]
+  whiteboardClients         WhiteboardClient[]
+  whiteboardUpdates         WhiteboardUpdate[]
   recordingAccess           RecordingAccess[]
 }
 
@@ -341,6 +349,8 @@ model School {
   classroomMessages       ClassroomMessage[]
   whiteboardDocuments     WhiteboardDocument[]
   whiteboardSnapshots     WhiteboardSnapshot[]
+  whiteboardUpdates       WhiteboardUpdate[]
+  whiteboardClients       WhiteboardClient[]
   recordings              Recording[]
   recordingAccess         RecordingAccess[]
 }
@@ -843,6 +853,8 @@ model LiveSession {
   recordingEnabled   Boolean               @default(false)
   /// Students may write in the classroom chat (the teacher can switch it off, Sprint 15).
   studentChatEnabled Boolean               @default(true)
+  /// Every student may draw on the whiteboard (Sprint 17, D3). Off: only those the teacher allows.
+  studentsCanDraw    Boolean               @default(false)
   createdAt          DateTime              @default(now())
   updatedAt          DateTime              @updatedAt
 
@@ -853,7 +865,7 @@ model LiveSession {
   participants LiveSessionParticipant[]
   events       LiveSessionEvent[]
   messages     ClassroomMessage[]
-  whiteboards  WhiteboardDocument[]
+  whiteboard   WhiteboardDocument?
   recordings   Recording[]
 
   @@unique([id, schoolId])
@@ -891,6 +903,8 @@ model LiveSessionParticipant {
   /// One student at a time may share a screen, when the teacher allows it (D2).
   screenShareAllowed Boolean   @default(false)
   chatAllowed        Boolean   @default(true)
+  /// May draw on the whiteboard (Sprint 17, D3). Off by default.
+  whiteboardAllowed  Boolean   @default(false)
   /// Removed by the teacher: cannot join this session again until let back in (D3).
   blockedAt          DateTime?
   blockedById        String?
@@ -949,13 +963,19 @@ model ClassroomMessage {
   @@index([schoolId])
 }
 
-/// Collaborative whiteboard of a live session (Phase 2.8, Sprint 17). `state` is the Yjs document.
+/// Collaborative whiteboard of a live session (Phase 2.8, Sprint 17, ADR 0020). One per session.
+/// The board is a Yjs document: `state` plus the WhiteboardUpdate rows saved since it was last
+/// folded in. Changes are written under a row lock, so `seq` counts them in order.
 model WhiteboardDocument {
   id            String   @id @default(cuid())
   schoolId      String
   liveSessionId String
   title         String
   state         Bytes?
+  /// Raised when the teacher brings back a saved copy: pages on an older epoch load the board again.
+  epoch         Int      @default(0)
+  /// Changes accepted so far (never goes down).
+  seq           Int      @default(0)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -963,9 +983,50 @@ model WhiteboardDocument {
   liveSession LiveSession @relation(fields: [liveSessionId, schoolId], references: [id, schoolId], onDelete: Restrict)
 
   snapshots WhiteboardSnapshot[]
+  updates   WhiteboardUpdate[]
+  clients   WhiteboardClient[]
 
+  /// One board per session (the session ID alone is unique; the school is part of the key for the relation).
+  @@unique([liveSessionId, schoolId])
   @@unique([id, schoolId])
-  @@index([liveSessionId])
+  @@index([schoolId])
+}
+
+/// A checked change to a whiteboard (a Yjs update), kept until it is folded into the board's state.
+model WhiteboardUpdate {
+  id         String   @id @default(cuid())
+  schoolId   String
+  documentId String
+  seq        Int
+  data       Bytes
+  userId     String?
+  createdAt  DateTime @default(now())
+
+  school   School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  document WhiteboardDocument @relation(fields: [documentId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  user     User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@unique([documentId, seq])
+  @@index([schoolId])
+}
+
+/// Which person writes with which Yjs client ID on a board, so the server knows whose drawing is
+/// whose (D4: students change only their own).
+model WhiteboardClient {
+  id         String   @id @default(cuid())
+  schoolId   String
+  documentId String
+  /// Yjs client IDs are unsigned 32-bit numbers.
+  clientId   BigInt
+  userId     String
+  createdAt  DateTime @default(now())
+
+  school   School             @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  document WhiteboardDocument @relation(fields: [documentId, schoolId], references: [id, schoolId], onDelete: Restrict)
+  user     User               @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, clientId])
+  @@index([documentId, userId])
   @@index([schoolId])
 }
 

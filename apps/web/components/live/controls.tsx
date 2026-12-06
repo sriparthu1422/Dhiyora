@@ -202,6 +202,7 @@ const SWITCHES: { key: keyof LiveStudentAccess; label: string }[] = [
   { key: 'cameraAllowed', label: 'Can use camera' },
   { key: 'screenShareAllowed', label: 'Can share screen' },
   { key: 'chatAllowed', label: 'Can write in chat' },
+  { key: 'whiteboardAllowed', label: 'Can draw on the whiteboard' },
 ];
 
 /** The teacher's buttons and menu for one student in the room. */

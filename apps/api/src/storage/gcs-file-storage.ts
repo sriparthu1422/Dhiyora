@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import { type Bucket, Storage } from '@google-cloud/storage';
 import { contentDisposition, FileStorage, type SignedUrlOptions } from './file-storage.js';
 
@@ -28,6 +29,10 @@ export class GcsFileStorage extends FileStorage {
 
   async delete(key: string): Promise<void> {
     await this.bucket.file(key).delete({ ignoreNotFound: true });
+  }
+
+  read(key: string): Promise<Readable> {
+    return Promise.resolve(this.bucket.file(key).createReadStream());
   }
 
   async signedUrl(key: string, options: SignedUrlOptions): Promise<string> {

@@ -9,6 +9,7 @@ import {
   type LiveControlsResponse,
   type LiveSessionDetail,
   type LiveStudentControls,
+  WHITEBOARD_TOPIC,
 } from '@dhiyora/types';
 import {
   Alert,
@@ -72,6 +73,7 @@ import {
   signalLabel,
   videoQuality,
 } from '@/lib/live-media';
+import { parseWhiteboardEvent } from '@/lib/whiteboard';
 import { errorText } from '../classes/shared';
 import { ChatPanel } from './chat';
 import {
@@ -94,6 +96,11 @@ import {
   VideoTile,
 } from './media';
 import { PhaseBadge, SessionTime } from './shared';
+import {
+  ClassroomWhiteboard,
+  type SubscribeWhiteboard,
+  type WhiteboardRoomListener,
+} from './whiteboard';
 
 type Role = 'teacher' | 'student';
 
@@ -188,6 +195,7 @@ function defaultStudent(person: Person): LiveStudentControls {
     cameraAllowed: true,
     screenShareAllowed: false,
     chatAllowed: true,
+    whiteboardAllowed: false,
     blocked: false,
   };
 }
@@ -270,7 +278,19 @@ export function LiveRoomPage({ sessionId, role }: { sessionId: string; role: Rol
         <>
           <NotLive session={data} onRefresh={() => void session.refetch()} />
           {/* CHAT-02: the chat of a finished class can still be read. */}
-          {data.phase === 'ended' && <ChatPanel sessionId={data.id} live={false} />}
+          {data.phase === 'ended' && (
+            <>
+              {/* Sprint 17: the whiteboard of a finished class can be looked through and exported. */}
+              <ClassroomWhiteboard
+                sessionId={data.id}
+                title={data.title}
+                role={role}
+                mine={null}
+                live={false}
+              />
+              <ChatPanel sessionId={data.id} live={false} />
+            </>
+          )}
         </>
       )}
     </>
@@ -365,6 +385,13 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
     [queryClient, session.id],
   );
 
+  /** The whiteboard (Sprint 17) listens to its events from the room through here. */
+  const boardListeners = useRef(new Set<WhiteboardRoomListener>());
+  const subscribeBoard = useCallback<SubscribeWhiteboard>((listener) => {
+    boardListeners.current.add(listener);
+    return () => boardListeners.current.delete(listener);
+  }, []);
+
   /** New messages while the chat is off screen (phones) are counted until it is opened. */
   const countUnread = useCallback((count: number) => {
     const el = chatRef.current;
@@ -455,9 +482,10 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
         // Messages and controls changed while the connection was down are read again.
         void queryClient.invalidateQueries({ queryKey: liveKeys.chat(session.id) });
         void queryClient.invalidateQueries({ queryKey: liveKeys.controls(session.id) });
+        for (const listener of boardListeners.current) listener.reconnected();
       })
       .on(RoomEvent.DataReceived, (payload, participant, _kind, topic) => {
-        // Chat and controls come only from the API (the server has no participant); anything
+        // Chat, controls and the whiteboard come only from the API (the server has no participant); anything
         // else is ignored.
         if (participant || cancelled) return;
         if (topic === CLASSROOM_CHAT_TOPIC) {
@@ -466,6 +494,9 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
         } else if (topic === CLASSROOM_CONTROLS_TOPIC) {
           const event = parseControlsEvent(payload);
           if (event) onControls(event);
+        } else if (topic === WHITEBOARD_TOPIC) {
+          const event = parseWhiteboardEvent(payload);
+          if (event) for (const listener of boardListeners.current) listener.event(event);
         }
       })
       .on(RoomEvent.AudioPlaybackStatusChanged, () => setAudioBlocked(!room.canPlaybackAudio))
@@ -736,6 +767,14 @@ function Classroom({ session, role }: { session: LiveSessionDetail; role: Role }
               </p>
             )}
             {teaching && <RaisedHands hands={hands} controls={teacherControls} />}
+            <ClassroomWhiteboard
+              sessionId={session.id}
+              title={session.title}
+              role={role}
+              mine={mine}
+              live
+              subscribe={subscribeBoard}
+            />
             {sharer?.screen && <ScreenView person={{ ...sharer, screen: sharer.screen }} />}
             {people.length > 0 && (
               <div

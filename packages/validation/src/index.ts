@@ -133,6 +133,7 @@ export {
 export {
   CHAT_MESSAGE_MAX_LENGTH,
   chatMessageBodySchema,
+  checkWhiteboardImage,
   LIVE_DESCRIPTION_MAX_LENGTH,
   LIVE_MAX_DURATION_MINUTES,
   LIVE_MIN_DURATION_MINUTES,
@@ -146,4 +147,12 @@ export {
   updateClassroomChatSchema,
   updateLiveSessionSchema,
   updateStudentAccessSchema,
+  updateWhiteboardSchema,
+  WHITEBOARD_IMAGE_ACCEPT,
+  WHITEBOARD_IMAGE_MAX_BYTES,
+  WHITEBOARD_IMAGE_NOT_ALLOWED,
+  WHITEBOARD_IMAGE_TOO_LARGE,
+  WHITEBOARD_IMAGE_TYPES,
+  WHITEBOARD_MAX_BOARD_BYTES,
+  WHITEBOARD_MAX_UPDATE_BYTES,
 } from './live.js';

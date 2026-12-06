@@ -584,6 +584,7 @@ function accessOf(p: Participant): LiveStudentAccess {
     cameraAllowed: p.cameraAllowed,
     screenShareAllowed: p.screenShareAllowed,
     chatAllowed: p.chatAllowed,
+    whiteboardAllowed: p.whiteboardAllowed,
   };
 }
 
@@ -592,7 +593,8 @@ function sameAccess(a: LiveStudentAccess, b: LiveStudentAccess): boolean {
     a.microphoneAllowed === b.microphoneAllowed &&
     a.cameraAllowed === b.cameraAllowed &&
     a.screenShareAllowed === b.screenShareAllowed &&
-    a.chatAllowed === b.chatAllowed
+    a.chatAllowed === b.chatAllowed &&
+    a.whiteboardAllowed === b.whiteboardAllowed
   );
 }
 
@@ -606,6 +608,7 @@ const DEFAULT_ME: LiveMyControls = {
   cameraAllowed: true,
   screenShareAllowed: false,
   chatAllowed: true,
+  whiteboardAllowed: false,
   blocked: false,
 };
 

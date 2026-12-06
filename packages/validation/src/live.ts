@@ -6,6 +6,7 @@ import type {
   UpdateClassroomChatRequest,
   UpdateLiveSessionRequest,
   UpdateStudentAccessRequest,
+  UpdateWhiteboardRequest,
 } from '@dhiyora/types';
 import { z } from 'zod';
 import { assignmentTitleSchema } from './assignments.js';
@@ -123,8 +124,43 @@ export const updateStudentAccessSchema = z
     cameraAllowed: onOff.optional(),
     screenShareAllowed: onOff.optional(),
     chatAllowed: onOff.optional(),
+    whiteboardAllowed: onOff.optional(),
   })
   .strict()
   .refine((value) => Object.values(value).some((v) => v !== undefined), {
     message: 'Nothing to update',
   }) satisfies z.ZodType<UpdateStudentAccessRequest, unknown>;
+
+// ── Whiteboard (Sprint 17, ADR 0020) ────────────────────────────────────
+
+/** PATCH /api/live-sessions/:id/whiteboard */
+export const updateWhiteboardSchema = z
+  .object({ studentsCanDraw: onOff })
+  .strict() satisfies z.ZodType<UpdateWhiteboardRequest, unknown>;
+
+/** One change sent to the API: at most 256 KB (S17 plan). */
+export const WHITEBOARD_MAX_UPDATE_BYTES = 256 * 1024;
+/** A whole board (saved state plus changes not yet folded in): at most 10 MB. */
+export const WHITEBOARD_MAX_BOARD_BYTES = 10 * 1024 * 1024;
+/** Images on the board (D7): PNG, JPEG or WebP, up to 5 MB. */
+export const WHITEBOARD_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
+export const WHITEBOARD_IMAGE_TYPES = [
+  { extensions: ['png'], mimeType: 'image/png' },
+  { extensions: ['jpg', 'jpeg'], mimeType: 'image/jpeg' },
+  { extensions: ['webp'], mimeType: 'image/webp' },
+] as const;
+export const WHITEBOARD_IMAGE_ACCEPT = '.png,.jpg,.jpeg,.webp';
+export const WHITEBOARD_IMAGE_NOT_ALLOWED = 'Use a PNG, JPEG or WebP image.';
+export const WHITEBOARD_IMAGE_TOO_LARGE = 'An image for the whiteboard can be at most 5 MB.';
+
+/** Checks an image before it is uploaded (the server checks again, including its content). */
+export function checkWhiteboardImage(file: { name: string; size: number }): string | null {
+  const dot = file.name.lastIndexOf('.');
+  const ext = dot >= 0 ? file.name.slice(dot + 1).toLowerCase() : '';
+  if (!WHITEBOARD_IMAGE_TYPES.some((t) => (t.extensions as readonly string[]).includes(ext))) {
+    return WHITEBOARD_IMAGE_NOT_ALLOWED;
+  }
+  if (file.size === 0) return 'This file is empty.';
+  if (file.size > WHITEBOARD_IMAGE_MAX_BYTES) return WHITEBOARD_IMAGE_TOO_LARGE;
+  return null;
+}

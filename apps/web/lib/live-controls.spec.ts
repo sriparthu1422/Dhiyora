@@ -15,6 +15,7 @@ const me = (extra: Partial<LiveMyControls> = {}): LiveMyControls => ({
   cameraAllowed: true,
   screenShareAllowed: false,
   chatAllowed: true,
+  whiteboardAllowed: false,
   blocked: false,
   ...extra,
 });

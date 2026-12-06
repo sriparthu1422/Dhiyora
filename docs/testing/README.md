@@ -41,19 +41,23 @@ Tests named with an acceptance ID (e.g. `CLS-05`) belong to the catalogue in
 `pnpm db:up` also starts a local LiveKit server (Docker, ports 7880–7882), and the end-to-end tests
 use it.
 
-| Suite               | Location                                       | What it proves                                                                                                  |
-| ------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Live classes (API)  | `apps/api/test/live/live.e2e-spec.ts`          | LIVE-01–04, END-01/02, INT-01–05, INT-10–12; signed webhook; rate limit. LiveKit is replaced by a fake          |
-| LiveKit smoke (API) | `apps/api/test/live/livekit-smoke.e2e-spec.ts` | The real LiveKit server accepts our room, pass and removal calls. Skipped locally without settings; fails in CI |
-| Live classes (UI)   | `apps/web/e2e/live-classes.spec.ts`            | Schedule, start, join and end through the UI, with the real LiveKit server                                      |
-| Video and audio     | `apps/web/e2e/video-audio.spec.ts`             | LIVE-05, LIVE-06; device choice; blocked and missing devices; reconnection (real LiveKit, simulated devices)    |
-| Chat (API)          | `apps/api/test/live/live-chat.e2e-spec.ts`     | CHAT-01/02 via the API; who reads and writes; moderation; rate limit; HTML kept as text; INT-10                 |
-| Screen share, chat  | `apps/web/e2e/screen-share-chat.spec.ts`       | LIVE-07; CHAT-01, CHAT-02 (reload), XSS, removing messages, student chat off, reading after the class           |
-| Chat helpers (unit) | `apps/web/lib/live-chat.spec.ts`               | Merging, reading room events (only the server's shapes), applying them, screen sharing on computers only        |
-| Live media (unit)   | `apps/web/lib/live-media.spec.ts`              | Device error messages, signal labels, tile order, remembered devices, video quality by role                     |
-| Controls (API)      | `apps/api/test/live/live-controls.e2e-spec.ts` | LIVE-08, LIVE-09 via the API; permissions in room passes; one screen sharer; chat per student; remove; INT-10   |
-| Controls (UI)       | `apps/web/e2e/classroom-controls.spec.ts`      | LIVE-08, LIVE-09, locked microphone (also after reload), chat per student, student screen share, remove/let in  |
-| Controls (unit)     | `apps/web/lib/live-controls.spec.ts`           | Reading controls events (only the server's shapes), applying them, raised hands in order, lock messages         |
+| Suite                 | Location                                       | What it proves                                                                                                        |
+| --------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Live classes (API)    | `apps/api/test/live/live.e2e-spec.ts`          | LIVE-01–04, END-01/02, INT-01–05, INT-10–12; signed webhook; rate limit. LiveKit is replaced by a fake                |
+| LiveKit smoke (API)   | `apps/api/test/live/livekit-smoke.e2e-spec.ts` | The real LiveKit server accepts our room, pass and removal calls. Skipped locally without settings; fails in CI       |
+| Live classes (UI)     | `apps/web/e2e/live-classes.spec.ts`            | Schedule, start, join and end through the UI, with the real LiveKit server                                            |
+| Video and audio       | `apps/web/e2e/video-audio.spec.ts`             | LIVE-05, LIVE-06; device choice; blocked and missing devices; reconnection (real LiveKit, simulated devices)          |
+| Chat (API)            | `apps/api/test/live/live-chat.e2e-spec.ts`     | CHAT-01/02 via the API; who reads and writes; moderation; rate limit; HTML kept as text; INT-10                       |
+| Screen share, chat    | `apps/web/e2e/screen-share-chat.spec.ts`       | LIVE-07; CHAT-01, CHAT-02 (reload), XSS, removing messages, student chat off, reading after the class                 |
+| Chat helpers (unit)   | `apps/web/lib/live-chat.spec.ts`               | Merging, reading room events (only the server's shapes), applying them, screen sharing on computers only              |
+| Live media (unit)     | `apps/web/lib/live-media.spec.ts`              | Device error messages, signal labels, tile order, remembered devices, video quality by role                           |
+| Controls (API)        | `apps/api/test/live/live-controls.e2e-spec.ts` | LIVE-08, LIVE-09 via the API; permissions in room passes; one screen sharer; chat per student; remove; INT-10         |
+| Controls (UI)         | `apps/web/e2e/classroom-controls.spec.ts`      | LIVE-08, LIVE-09, locked microphone (also after reload), chat per student, student screen share, remove/let in        |
+| Controls (unit)       | `apps/web/lib/live-controls.spec.ts`           | Reading controls events (only the server's shapes), applying them, raised hands in order, lock messages               |
+| Whiteboard (unit)     | `apps/api/src/live/whiteboard-check.spec.ts`   | The change check: new, changed and deleted items, pages and view teacher-only, client IDs, out of order, catching up  |
+| Whiteboard (API)      | `apps/api/test/live/whiteboard.e2e-spec.ts`    | WB-01, WB-02, WB-05 via the API; D3 who may draw; D4 own items only; live only; copies; images; other schools; INT-10 |
+| Whiteboard (UI)       | `apps/web/e2e/whiteboard.spec.ts`              | WB-01 to WB-05 with the real LiveKit server: draw, see, undo, draw together, pages, reload, export, images, copies    |
+| Whiteboard (web unit) | `apps/web/lib/whiteboard.spec.ts`              | Board model, permissions, summary, and the sync engine against a fake server (batching, retries, reloads)             |
 
 Playwright runs the full Chromium build with Chrome's simulated camera and microphone
 (`--use-fake-device-for-media-stream`); each test grants or refuses the camera and microphone itself.
